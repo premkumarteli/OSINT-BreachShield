@@ -137,6 +137,10 @@ async function verifyThreatEvent(eventId, eventDataOverride = null) {
       anchorStatus,
       anchorBlockNumber,
       anchorTxHash: record.anchorTxHash,
+      anchorNetwork: record.anchorNetwork || 'hardhat-local',
+      merkleRoot: record.merkleRoot || null,
+      merkleProof: record.merkleProof || null,
+      anchoredAt: record.anchoredAt || null,
       message: 'Event integrity verified: SHA-256 hash matches and Merkle root is anchored on-chain.'
     };
   }
@@ -151,6 +155,8 @@ async function verifyThreatEvent(eventId, eventDataOverride = null) {
       anchorStatus,
       anchorBlockNumber: null,
       anchorTxHash: null,
+      merkleRoot: record.merkleRoot || null,
+      merkleProof: record.merkleProof || null,
       message: 'Event integrity verified locally (SHA-256 match), but Merkle root not yet anchored on-chain.'
     };
   }

@@ -4,6 +4,7 @@ const { verifyThreatEvent } = require('../blockchain/verificationService');
 const { logThreatEvent } = require('../blockchain/auditLogger');
 const { analyzeExposure } = require('../analytics/riskEngine');
 const { getEnabledSources } = require('../sources/registry');
+const { closePool } = require('../auth/db');
 
 async function runTests() {
   console.log('==================================================');
@@ -63,10 +64,15 @@ async function runTests() {
   console.log(`TEST SUMMARY: ${passed} Passed | ${failed} Failed`);
   console.log('==================================================');
 
-  if (failed > 0) process.exit(1);
+  if (failed > 0) {
+    await closePool();
+    process.exit(1);
+  }
+  await closePool();
 }
 
-runTests().catch(err => {
+runTests().catch(async err => {
   console.error('Test execution error:', err);
+  await closePool();
   process.exit(1);
 });

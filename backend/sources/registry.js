@@ -1,11 +1,8 @@
 const { TelegramScraperSource } = require('./TelegramScraperSource');
-const { PhishingFeedSource } = require('./PhishingFeedSource');
 const { PublicBreachSource } = require('./PublicBreachSource');
-const { ThreatIntelSource } = require('./ThreatIntelSource');
 
 /**
- * Returns an array containing active OSINT adapters.
- * When exclusiveTelegram: true (used in live search), only TelegramScraperSource is returned.
+ * Returns an array containing active, genuine OSINT source adapters.
  * @param {Object} [options] - Optional runtime overrides
  * @returns {import('./BreachSource').BreachSource[]}
  */
@@ -15,17 +12,12 @@ function getEnabledSources(options = {}) {
   }
   return [
     new TelegramScraperSource(options.pythonServiceUrl),
-    new PhishingFeedSource(),
-    new PublicBreachSource(),
-    new ThreatIntelSource()
+    new PublicBreachSource()
   ];
 }
 
 module.exports = {
   getEnabledSources,
   TelegramScraperSource,
-  PhishingFeedSource,
-  PublicBreachSource,
-  ThreatIntelSource
+  PublicBreachSource
 };
-

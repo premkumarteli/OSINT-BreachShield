@@ -55,5 +55,22 @@ describe('Risk Engine - Cross-Record Entity Correlation', () => {
     assert.equal(result.entities.totalRecordPairs, 0);
     assert.deepEqual(result.entities.sharedFieldTypes, []);
     assert.equal(result.factors.correlation_score, 0);
+    assert.equal(result.mlRisk.scoringMode, 'CLEAN_NO_BREACH');
+  });
+
+  it('8.5: blends real ML ensemble risk score when aiAnalysis provides ml_risk_score', () => {
+    const text = 'Email: victim@example.com\nPassword: secret123\nPhone: +919876543210';
+    const aiAnalysis = {
+      ml_risk_score: 88.5,
+      ml_severity: 'CRITICAL',
+      max_phishing_probability: 0.12,
+      models_used: ['XGBoost-HIBP-Severity', 'Text-CNN'],
+      xgboost_analysis: { success: true, severity: 'CRITICAL', ml_severity_score: 91.0 },
+    };
+    const result = analyzeExposure(text, 'victim@example.com', aiAnalysis);
+    assert.equal(result.mlRisk.scoringMode, 'ML_ENSEMBLE_HYBRID');
+    assert.equal(result.mlRisk.mlScore, 88.5);
+    assert.ok(result.score > 50, 'blended score reflects ML + PII risk');
+    assert.ok(result.breakdown.some(f => f.factor.includes('ML Risk Ensemble')));
   });
 });

@@ -1,12 +1,11 @@
 const express = require('express');
 const router = express.Router();
-const { verifyOtpToken } = require('../auth/routes/auth');
-const { requireAdminToken } = require('../middleware/authGuard');
+const { verifyOtpToken, requireAdminToken } = require('../middleware/authGuard');
 const { query } = require('../auth/db');
 const { logThreatEvent } = require('../blockchain/auditLogger');
 const { verifyThreatEvent } = require('../blockchain/verificationService');
+const { flushAll, getQueue } = require('../blockchain/merkleBatcher');
 const { getEnabledSources } = require('../sources/registry');
-const fetch = require('node-fetch');
 
 // Allowed fields for audit event logging — matches what auditHasher.createCanonicalJson uses
 const ALLOWED_AUDIT_FIELDS = new Set([
@@ -42,7 +41,7 @@ function validateAuditEvent(body) {
   return { valid: true, sanitized: body };
 }
 
-const PYTHON_SERVICE_URL = process.env.PYTHON_SERVICE_URL || 'http://127.0.0.1:8001';
+const PYTHON_BASE_URL = (process.env.PYTHON_SERVICE_URL || 'http://127.0.0.1:8001').replace(/\/query\/?$/, '');
 
 // 1. POST /api/ai/analyze-url
 router.post('/ai/analyze-url', verifyOtpToken, async (req, res) => {
@@ -50,14 +49,13 @@ router.post('/ai/analyze-url', verifyOtpToken, async (req, res) => {
     const { url } = req.body || {};
     if (!url) return res.status(400).json({ error: 'URL parameter required' });
 
-    const resp = await fetch(`${PYTHON_SERVICE_URL}/api/ai/analyze-url`, {
+    const resp = await fetch(`${PYTHON_BASE_URL}/api/ai/analyze-url`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url })
     });
     const data = await resp.json();
 
-    // Log analysis in DB
     try {
       await query(`
         INSERT INTO phishing_analysis (url, classification, confidence, model_name, model_version, inference_latency_ms)
@@ -74,11 +72,16 @@ router.post('/ai/analyze-url', verifyOtpToken, async (req, res) => {
 // 2. POST /api/ai/analyze-threat
 router.post('/ai/analyze-threat', verifyOtpToken, async (req, res) => {
   try {
-    const { text, query: targetQuery } = req.body || {};
-    const resp = await fetch(`${PYTHON_SERVICE_URL}/api/ai/analyze-threat`, {
+    const { text, query: targetQuery, data_classes: dataClasses, record_count: recordCount } = req.body || {};
+    const resp = await fetch(`${PYTHON_BASE_URL}/api/ai/analyze-threat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: text || '', query: targetQuery || '' })
+      body: JSON.stringify({
+        text: text || '',
+        query: targetQuery || '',
+        data_classes: Array.isArray(dataClasses) ? dataClasses : [],
+        record_count: Number(recordCount || 1)
+      })
     });
     const data = await resp.json();
     res.json(data);
@@ -91,14 +94,13 @@ router.post('/ai/analyze-threat', verifyOtpToken, async (req, res) => {
 router.post('/ai/correlate', verifyOtpToken, async (req, res) => {
   try {
     const { record_a, record_b } = req.body || {};
-    const resp = await fetch(`${PYTHON_SERVICE_URL}/api/ai/correlate`, {
+    const resp = await fetch(`${PYTHON_BASE_URL}/api/ai/correlate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ record_a: record_a || {}, record_b: record_b || {} })
     });
     const data = await resp.json();
 
-    // Log correlation in DB
     try {
       await query(`
         INSERT INTO entity_correlations (record_a, record_b, matched_fields, similarity_score, correlation_confidence, correlation_level)
@@ -119,68 +121,39 @@ router.post('/ai/correlate', verifyOtpToken, async (req, res) => {
   }
 });
 
-// 4. POST /api/ai/compare (Multi-Model Comparison)
-router.post('/ai/compare', verifyOtpToken, async (req, res) => {
+// 4. GET /api/ai/status
+router.get('/ai/status', verifyOtpToken, async (req, res) => {
   try {
-    const { url } = req.body || {};
-    if (!url) return res.status(400).json({ error: 'URL parameter required' });
-
-    const resp = await fetch(`${PYTHON_SERVICE_URL}/api/ai/compare`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url })
-    });
+    const resp = await fetch(`${PYTHON_BASE_URL}/api/ai/status`);
+    if (!resp.ok) {
+      return res.json({ active: false, models: {} });
+    }
     const data = await resp.json();
     res.json(data);
   } catch (err) {
-    res.status(500).json({ error: 'Model comparison failed', message: err.message });
+    res.json({ active: false, models: {}, error: err.message });
   }
 });
 
-// 5-10. LLM/Ollama routes — DISABLED (code preserved, returns disabled response)
-router.post('/ai/analyze-text', verifyOtpToken, (req, res) => {
-  res.json({ success: false, error: 'LLM module is disabled', disabled: true });
-});
-router.post('/ai/explain-phishing', verifyOtpToken, (req, res) => {
-  res.json({ success: false, error: 'LLM module is disabled', disabled: true });
-});
-router.post('/ai/extract-entities-llm', verifyOtpToken, (req, res) => {
-  res.json({ success: false, error: 'LLM module is disabled', disabled: true });
-});
-router.get('/ai/llm-status', verifyOtpToken, (req, res) => {
-  res.json({ available: false, disabled: true });
-});
-router.get('/ai/ollama-models', verifyOtpToken, (req, res) => {
-  res.json({ models: [], active_model: null, disabled: true });
-});
-router.post('/ai/ollama-models/switch', verifyOtpToken, (req, res) => {
-  res.json({ success: false, error: 'LLM module is disabled', disabled: true });
-});
-
-// 11. GET /api/sources (Active Multi-Source OSINT Registry)
+// 5. GET /api/sources (Active Multi-Source OSINT Registry)
 router.get('/sources', verifyOtpToken, (req, res) => {
   const sources = getEnabledSources();
   const summary = sources.map(s => {
-    const type = s.sourceName.includes('Telegram') ? 'TELEGRAM' : (s.sourceName.includes('Phishing') ? 'PHISHING_FEED' : (s.sourceName.includes('Catalog') ? 'BREACH_CATALOG' : 'THREAT_INTEL'));
-    // Only the rule-based heuristic adapters are always simulated; Telegram is
-    // live (or demo-mode per-request), the catalog queries a real local store.
-    const simulated = s.sourceName.includes('Phishing') || s.sourceName.includes('ThreatIntel');
+    const isTelegram = s.sourceName.includes('Telegram');
     return {
       sourceName: s.sourceName,
-      sourceType: type,
+      sourceType: isTelegram ? 'TELEGRAM' : 'K_ANONYMITY_BREACH_CATALOG',
       isActive: true,
-      isSimulated: simulated,
-      description: simulated
-        ? 'Rule-based heuristic source — simulated results, no live feed consulted'
-        : 'Queries live/registered intelligence source'
+      isSimulated: false,
+      description: isTelegram
+        ? 'Live Telegram OSINT scraper microservice'
+        : 'Local SHA-256 k-Anonymity prefix-partitioned breach store'
     };
   });
   res.json({ count: summary.length, sources: summary });
 });
 
-// 12. POST /api/audit/log & /api/blockchain/log (Log Threat Audit Event to SHA-256 Hash Chain)
-// Admin-only: no frontend or user-facing code calls these routes.
-// Actual audit logging happens internally via searchService.js calling logThreatEvent() directly.
+// 6. POST /api/audit/log & /api/blockchain/log (Log Threat Audit Event to SHA-256 Hash Chain)
 async function handleLogAuditEvent(req, res) {
   try {
     const validation = validateAuditEvent(req.body);
@@ -200,18 +173,12 @@ async function handleLogAuditEvent(req, res) {
 router.post('/audit/log', requireAdminToken, handleLogAuditEvent);
 router.post('/blockchain/log', requireAdminToken, handleLogAuditEvent);
 
-// 13. GET & POST /api/audit/verify/:eventId & /api/blockchain/verify/:eventId
-// Public/auditable verification endpoint: compares stored canonical event against logged SHA-256 hash
+// 7. GET & POST /api/audit/verify/:eventId & /api/blockchain/verify/:eventId
 async function handleVerifyAuditEvent(req, res) {
   try {
     const { eventId } = req.params;
     const eventOverride = req.body?.currentEventData || req.body?.eventData || null;
     const verification = await verifyThreatEvent(eventId, eventOverride);
-    
-    // Add deployment status header for transparency
-    res.set('X-Deployment-Status', 'NOT_DEPLOYED_XGBOOST');
-    res.set('X-Model-Warning', 'Breach severity model not integrated — insufficient feature coverage');
-    
     res.json(verification);
   } catch (err) {
     res.status(500).json({ error: 'Audit verification failed', message: err.message });
@@ -221,5 +188,27 @@ router.get('/audit/verify/:eventId', verifyOtpToken, handleVerifyAuditEvent);
 router.post('/audit/verify/:eventId', verifyOtpToken, handleVerifyAuditEvent);
 router.get('/blockchain/verify/:eventId', verifyOtpToken, handleVerifyAuditEvent);
 router.post('/blockchain/verify/:eventId', verifyOtpToken, handleVerifyAuditEvent);
+
+// 8. POST /api/audit/anchor-now & /api/blockchain/anchor-now (Flush Merkle batch & verify)
+async function handleAnchorNow(req, res) {
+  try {
+    const { eventId } = req.body || {};
+    await flushAll();
+    const queueRemaining = getQueue().length;
+    if (eventId) {
+      const verification = await verifyThreatEvent(eventId);
+      return res.json({
+        success: true,
+        queueRemaining,
+        verification
+      });
+    }
+    return res.json({ success: true, queueRemaining });
+  } catch (err) {
+    res.status(500).json({ error: 'Merkle batch anchoring failed', message: err.message });
+  }
+}
+router.post('/audit/anchor-now', verifyOtpToken, handleAnchorNow);
+router.post('/blockchain/anchor-now', verifyOtpToken, handleAnchorNow);
 
 module.exports = router;

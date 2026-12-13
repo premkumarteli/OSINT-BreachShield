@@ -50,12 +50,22 @@ class AnchorClient {
     
     // Try each RPC endpoint until one works
     for (let i = 0; i < this.rpcEndpoints.length; i++) {
+      let candidateProvider = null;
       try {
         this.currentRpcIndex = i;
-        this.provider = new ethers.JsonRpcProvider(this.rpcEndpoints[i]);
-        await this.provider.getBlockNumber(); // Test connection
+        candidateProvider = new ethers.JsonRpcProvider(this.rpcEndpoints[i], undefined, {
+          staticNetwork: true
+        });
+        await Promise.race([
+          candidateProvider.getBlockNumber(),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('RPC connection timeout')), 2500))
+        ]);
+        this.provider = candidateProvider;
         break;
       } catch (err) {
+        if (candidateProvider) {
+          try { candidateProvider.destroy(); } catch (_) {}
+        }
         console.warn(`[ANCHOR CLIENT] RPC ${this.rpcEndpoints[i]} failed:`, err.message);
         if (i === this.rpcEndpoints.length - 1) throw err;
       }
@@ -87,7 +97,12 @@ class AnchorClient {
    */
   async rotateRpc() {
     this.currentRpcIndex = (this.currentRpcIndex + 1) % this.rpcEndpoints.length;
-    this.provider = new ethers.JsonRpcProvider(this.rpcEndpoints[this.currentRpcIndex]);
+    if (this.provider) {
+      try { this.provider.destroy(); } catch (_) {}
+    }
+    this.provider = new ethers.JsonRpcProvider(this.rpcEndpoints[this.currentRpcIndex], undefined, {
+      staticNetwork: true
+    });
     this.wallet = new ethers.Wallet(process.env.ANCHOR_PRIVATE_KEY, this.provider);
     this.contract = this.contract.connect(this.wallet);
     console.log(`[ANCHOR CLIENT] Rotated to RPC: ${this.rpcEndpoints[this.currentRpcIndex]}`);

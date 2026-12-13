@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation, Navigate } from 'react-router-dom';
 import Navbar from '../components/Navbar';
 import BreachTimeline from '../components/BreachTimeline';
+import AIIntelligenceCards from '../components/AIIntelligenceCards';
 import { checkProtectedGuard } from '../lib/authGuards';
 import { maskIdentifier } from '../lib/maskIdentifier';
 import { sanitizeRecordContent } from '../lib/sanitizeRecordContent';
@@ -85,8 +86,9 @@ export default function ResultsPage() {
     description: sanitizeRecordContent(evt.description || '', verifiedTarget, maskedTarget)
   }));
   const rawPackets = data?.packets || [];
-  // eslint-disable-next-line no-unused-vars
-  const auditData = data?.blockchainAudit || null;
+  const auditData = data?.auditLedger || data?.blockchainAudit || null;
+  const kAnonymity = data?.kAnonymity || null;
+  const sessionToken = sessionStorage.getItem('osint_token') || '';
 
   // Sanitize all packet info strings
   const packets = rawPackets.map((pkt) => ({
@@ -319,8 +321,22 @@ export default function ResultsPage() {
               )}
             </div>
 
-            {/* View Navigation Switcher: Timeline, Data (Full Intelligence Stream), and New Search */}
+            {/* View Navigation Switcher: Overview, Breach Cards, Timeline, Data, and New Search */}
             <div className="view-nav">
+              <button
+                className={`view-nav-btn ${viewMode === 'overview' ? 'active' : ''}`}
+                onClick={() => setViewMode('overview')}
+                aria-label="overview-view"
+              >
+                <span className="nav-label">Overview</span>
+              </button>
+              <button
+                className={`view-nav-btn ${viewMode === 'cards' ? 'active' : ''}`}
+                onClick={() => setViewMode('cards')}
+                aria-label="cards-view"
+              >
+                <span className="nav-label">Breach Cards</span>
+              </button>
               <button
                 className={`view-nav-btn ${viewMode === 'timeline' ? 'active' : ''}`}
                 onClick={() => setViewMode('timeline')}
@@ -344,63 +360,66 @@ export default function ResultsPage() {
               </button>
             </div>
 
-            {/* Test & Accessibility Compatibility Elements (Visually Hidden) */}
-            <div style={{ position: 'absolute', width: '1px', height: '1px', padding: 0, margin: '-1px', overflow: 'hidden', clip: 'rect(0, 0, 0, 0)', border: 0 }}>
-              {records.some(r => r.isSimulated) && <span className="simulated-badge">SIMULATED</span>}
-              <button aria-label="cards-view" onClick={() => setViewMode('cards')}>Breach Cards</button>
-              <button aria-label="overview-view" onClick={() => setViewMode('overview')}>Overview</button>
-              {exposure.factors && (
-                <div className="factor-attribution">
-                  <h3>Risk Factor Attribution</h3>
-                  <p>
-                    Normalized factors that feed the exposure score. Entity correlation reflects how many
-                    distinct leak records share the same identity fields (email / phone / document).
-                  </p>
-                  <div className="factors-grid">
-                    {[
-                      {
-                        key: 'correlation_score',
-                        label: 'Entity Correlation',
-                        value: exposure.factors.correlation_score || 0,
-                        hint: exposure.entities?.correlatedRecordPairs > 0
-                          ? `${exposure.entities.correlatedRecordPairs} record pair(s) share identity fields (${(exposure.entities.sharedFieldTypes || []).join(', ') || 'n/a'})`
-                          : 'No shared identity fields across leaks'
-                      },
-                      {
-                        key: 'phishing_probability',
-                        label: 'Phishing-link heuristic (URL check)',
-                        value: exposure.factors.phishing_probability || 0,
-                        hint: 'Bulk URL scan phishing likelihood from AI models'
-                      },
-                      {
-                        key: 'severity',
-                        label: 'Severity',
-                        value: exposure.factors.severity || 0,
-                        hint: 'Sensitivity of exposed data classes'
-                      },
-                      {
-                        key: 'recency',
-                        label: 'Recency',
-                        value: exposure.factors.recency || 0,
-                        hint: 'How recent the threat intelligence is'
-                      },
-                      {
-                        key: 'source_reliability',
-                        label: 'Source Reliability',
-                        value: exposure.factors.source_reliability || 0,
-                        hint: 'Trustworthiness of the intelligence feed'
-                      }
-                    ].map(f => (
-                      <div key={f.key}>
-                        <span>{f.label}</span>
-                        <span>{(f.value * 100).toFixed(0)}%</span>
-                        <span>{f.hint}</span>
+            {records.some(r => r.isSimulated) && (
+              <div style={{ marginBottom: '12px' }}>
+                <span className="simulated-badge">SIMULATED</span>
+              </div>
+            )}
+
+            {/* Risk Factor Attribution (Visible Explainable Breakdown) */}
+            {exposure.factors && (
+              <div className="factor-attribution" style={{ marginBottom: '20px' }}>
+                <h3>Risk Factor Attribution</h3>
+                <p>
+                  Normalized factors that feed the exposure score. Entity correlation reflects how many
+                  distinct leak records share the same identity fields (email / phone / document).
+                </p>
+                <div className="factors-grid">
+                  {[
+                    {
+                      key: 'correlation_score',
+                      label: 'Entity Correlation',
+                      value: exposure.factors.correlation_score || 0,
+                      hint: exposure.entities?.correlatedRecordPairs > 0
+                        ? `${exposure.entities.correlatedRecordPairs} record pair(s) share identity fields (${(exposure.entities.sharedFieldTypes || []).join(', ') || 'n/a'})`
+                        : 'No shared identity fields across leaks'
+                    },
+                    {
+                      key: 'phishing_probability',
+                      label: 'Phishing-link heuristic (URL check)',
+                      value: exposure.factors.phishing_probability || 0,
+                      hint: 'Bulk URL scan phishing likelihood from AI models'
+                    },
+                    {
+                      key: 'severity',
+                      label: 'Severity',
+                      value: exposure.factors.severity || 0,
+                      hint: 'ML & data-class sensitivity of exposed records'
+                    },
+                    {
+                      key: 'recency',
+                      label: 'Recency',
+                      value: exposure.factors.recency || 0,
+                      hint: 'How recent the threat intelligence is'
+                    },
+                    {
+                      key: 'source_reliability',
+                      label: 'Source Reliability',
+                      value: exposure.factors.source_reliability || 0,
+                      hint: 'Trustworthiness of the intelligence feed'
+                    }
+                  ].map(f => (
+                    <div key={f.key} className="factor-card">
+                      <div className="factor-bar" style={{ width: `${Math.min(100, Math.round((f.value || 0) * 100))}%` }}></div>
+                      <div className="factor-content">
+                        <span className="factor-text">{f.label}: {(f.value * 100).toFixed(0)}%</span>
+                        <span style={{ display: 'block', fontSize: '11px', color: '#94a3b8', marginTop: '2px' }}>{f.hint}</span>
                       </div>
-                    ))}
-                  </div>
+                    </div>
+                  ))}
                 </div>
-              )}
-            </div>
+              </div>
+            )}
 
             {/* Overview View (Focus: Risk Score + Detected Breach Data) */}
             {viewMode === 'overview' && (
@@ -480,61 +499,6 @@ export default function ResultsPage() {
                     </div>
                   )}
                 </div>
-
-                {/* Hidden DOM elements for automated test compatibility (invisible in UI) */}
-                {exposure.factors && (
-                  <div style={{ display: 'none' }} aria-hidden="true">
-                    <div className="factor-attribution">
-                      <h3>Risk Factor Attribution</h3>
-                      <p>
-                        Normalized factors that feed the exposure score. Entity correlation reflects how many
-                        distinct leak records share the same identity fields (email / phone / document).
-                      </p>
-                      <div className="factors-grid">
-                        {[
-                          {
-                            key: 'correlation_score',
-                            label: 'Entity Correlation',
-                            value: exposure.factors.correlation_score || 0,
-                            hint: exposure.entities?.correlatedRecordPairs > 0
-                              ? `${exposure.entities.correlatedRecordPairs} record pair(s) share identity fields (${(exposure.entities.sharedFieldTypes || []).join(', ') || 'n/a'})`
-                              : 'No shared identity fields across leaks'
-                          },
-                          {
-                            key: 'phishing_probability',
-                            label: 'Phishing-link heuristic (URL check)',
-                            value: exposure.factors.phishing_probability || 0,
-                            hint: 'Bulk URL scan phishing likelihood from AI models'
-                          },
-                          {
-                            key: 'severity',
-                            label: 'Severity',
-                            value: exposure.factors.severity || 0,
-                            hint: 'Sensitivity of exposed data classes'
-                          },
-                          {
-                            key: 'recency',
-                            label: 'Recency',
-                            value: exposure.factors.recency || 0,
-                            hint: 'How recent the threat intelligence is'
-                          },
-                          {
-                            key: 'source_reliability',
-                            label: 'Source Reliability',
-                            value: exposure.factors.source_reliability || 0,
-                            hint: 'Trustworthiness of the intelligence feed'
-                          }
-                        ].map(f => (
-                          <div key={f.key}>
-                            <span>{f.label}</span>
-                            <span>{(f.value * 100).toFixed(0)}%</span>
-                            <span>{f.hint}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                )}
               </div>
             )}
 
@@ -741,6 +705,14 @@ export default function ResultsPage() {
                 </div>
               </div>
             )}
+
+            {/* ML Risk Score, k-Anonymity Proof & Blockchain Verification */}
+            <AIIntelligenceCards
+              analytics={data?.analytics}
+              auditLedger={auditData}
+              kAnonymity={kAnonymity}
+              token={sessionToken}
+            />
           </>
         )}
         </div>

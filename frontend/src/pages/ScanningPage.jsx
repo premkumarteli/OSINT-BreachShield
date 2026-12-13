@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, Navigate } from 'react-router-dom';
 import api from '../lib/api';
+import { checkKAnonymity } from '../lib/kAnonymity';
 import Navbar from '../components/Navbar';
 import { checkProtectedGuard } from '../lib/authGuards';
 import { CyberAlertIcon } from '../components/CyberShieldIcon';
@@ -84,9 +85,12 @@ export default function ScanningPage() {
       if (token) payload.token = token;
 
       try {
-        const res = await api.post('/api/search', payload, {
-          signal: controller.signal
-        });
+        const [res, kAnonData] = await Promise.all([
+          api.post('/api/search', payload, {
+            signal: controller.signal
+          }),
+          checkKAnonymity(verifiedTarget).catch(() => null)
+        ]);
 
         const elapsed = Date.now() - startTime;
         const delay = Math.max(0, MIN_SCAN_TIME_MS - elapsed);
@@ -97,7 +101,11 @@ export default function ScanningPage() {
         if (controller.signal.aborted || !isMountedRef.current) return;
 
         if (res.data && res.data.success) {
-          navigate('/results', { replace: true, state: { result: res.data.data } });
+          const mergedResult = {
+            ...res.data.data,
+            ...(kAnonData ? { kAnonymity: kAnonData } : {})
+          };
+          navigate('/results', { replace: true, state: { result: mergedResult } });
         } else {
           setError({
             type: 'generic',

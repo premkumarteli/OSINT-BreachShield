@@ -33,7 +33,13 @@ router.get('/range/:prefix', verifyOtpToken, (req, res) => {
     }
     const results = getRange(prefix);
     if (req.headers.accept && req.headers.accept.includes('application/json')) {
-      return res.json({ success: true, prefix: prefix.toUpperCase(), count: results.length, matches: results });
+      return res.json({
+        success: true,
+        prefix: prefix.toUpperCase(),
+        count: results.length,
+        totalCandidates: results.length,
+        matches: results
+      });
     }
     const textStream = results.map(r => `${r.suffix}:${r.count}:${r.sources.join(',')}:${r.dataClasses.join(',')}:${r.year}`).join('\n');
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');

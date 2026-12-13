@@ -252,11 +252,18 @@ async function flushBatch() {
 }
 
 /**
- * Flush all pending batches (for graceful shutdown)
+ * Flush all pending batches once (for graceful shutdown or manual anchor-now).
+ * Stops early if anchoring fails so callers do not hang in retry loops when the chain is offline.
  */
 async function flushAll() {
-  while (batchQueue.length > 0) {
+  const maxPasses = Math.max(1, Math.ceil(batchQueue.length / MAX_BATCH_SIZE));
+  for (let pass = 0; pass < maxPasses && batchQueue.length > 0; pass++) {
+    const before = batchQueue.length;
     await flushBatch();
+    // If items were re-queued due to anchor failure, stop instead of looping
+    if (batchQueue.length >= before) {
+      break;
+    }
   }
 }
 

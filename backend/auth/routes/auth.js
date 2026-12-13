@@ -483,7 +483,7 @@ router.post('/logout', (req, res) => {
 // ---------------- Reusable OTP Verification Middleware ----------------
 // Note: canonical implementation is in middleware/authGuard.js
 function verifyOtpToken(req, res, next) {
-  return require('../middleware/authGuard').verifyOtpToken(req, res, next);
+  return require('../../middleware/authGuard').verifyOtpToken(req, res, next);
 }
 
 // ---------------- Admin JWT Verification Middleware ----------------

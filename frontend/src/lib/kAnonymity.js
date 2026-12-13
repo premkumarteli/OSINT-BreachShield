@@ -66,18 +66,19 @@ function getAuthHeaders() {
  * Queries the k-Anonymity range API with a 5-character prefix.
  */
 export async function queryRange(prefix) {
-  if (!prefix || prefix.length !== 5) return { matches: [], count: 0 };
+  if (!prefix || prefix.length !== 5) return { matches: [], count: 0, totalCandidates: 0 };
   try {
     const res = await axios.get(`${API_BASE}/api/v1/range/${prefix.toUpperCase()}`, {
       headers: getAuthHeaders(),
+      withCredentials: true,
       timeout: 8000
     });
     if (res.data && res.data.success) {
       return res.data;
     }
-    return { matches: [], count: 0 };
+    return { matches: [], count: 0, totalCandidates: 0 };
   } catch (err) {
-    return { matches: [], count: 0 };
+    return { matches: [], count: 0, totalCandidates: 0 };
   }
 }
 
@@ -94,13 +95,15 @@ export async function checkKAnonymity(target) {
     const suffix = fullHash.slice(5);
 
     const rangeResult = await queryRange(prefix);
-    const match = (rangeResult.matches || []).find(m => m.suffix.toUpperCase() === suffix);
+    const matches = rangeResult.matches || [];
+    const match = matches.find(m => m.suffix.toUpperCase() === suffix);
 
     return {
       searchedTarget: target,
       fullHash,
       prefix,
       suffix,
+      bucketCandidates: rangeResult.totalCandidates ?? rangeResult.count ?? matches.length,
       isPwned: Boolean(match),
       exposureCount: match ? match.count : 0,
       sources: match ? match.sources : [],

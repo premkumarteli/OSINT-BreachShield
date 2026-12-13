@@ -30,8 +30,8 @@ async function executeSearch(query, verifiedTarget, options = {}) {
 
   const pythonServiceUrl = options.pythonServiceUrl || process.env.PYTHON_SERVICE_URL || 'http://127.0.0.1:8001/query';
 
-  // Fetch exclusive Telegram source via registry (removing simulated/heuristic test sources)
-  const sources = getEnabledSources({ pythonServiceUrl, exclusiveTelegram: true });
+  // Query all active real sources: Telegram OSINT scraper + local k-Anonymity breach store
+  const sources = getEnabledSources({ pythonServiceUrl });
   const results = await Promise.allSettled(sources.map(s => s.search(normalizedQuery, targetHash)));
 
   const liveHits = [];
@@ -51,24 +51,30 @@ async function executeSearch(query, verifiedTarget, options = {}) {
 
   // Run Analytics & Timeline Parsers on multi-source threat intelligence text
   const fullText = packets.map(p => p.info || '').join('\n\n');
+  const aggregatedDataClasses = Array.from(new Set(
+    liveHits.flatMap(h => Array.isArray(h.dataClasses) ? h.dataClasses : [])
+  ));
 
-  // Query AI Threat Analysis Microservice
+  // Query AI Threat Analysis & ML Risk Scoring Microservice
   let aiAnalysis = null;
-  let modelComparison = null;
   try {
     const fetchFn = globalThis.fetch || require('node-fetch');
     const controller = new AbortController();
     const aiTimeout = setTimeout(() => controller.abort(), 15000);
-    const aiResp = await fetchFn(`${pythonServiceUrl.replace('/query', '')}/api/ai/analyze-threat`, {
+    const aiResp = await fetchFn(`${pythonServiceUrl.replace(/\/query\/?$/, '')}/api/ai/analyze-threat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: fullText, query }),
+      body: JSON.stringify({
+        text: fullText,
+        query: targetHash,
+        data_classes: aggregatedDataClasses,
+        record_count: Math.max(1, liveHits.length, packets.length)
+      }),
       signal: controller.signal
     });
     clearTimeout(aiTimeout);
     if (aiResp.ok) {
       aiAnalysis = await aiResp.json();
-      modelComparison = aiAnalysis.model_comparison || null;
     }
   } catch (aiErr) {
     console.warn('[SearchService AI warning] Could not fetch AI analysis:', aiErr.message);
@@ -77,17 +83,20 @@ async function executeSearch(query, verifiedTarget, options = {}) {
   const exposure = analyzeExposure(fullText, query, aiAnalysis);
   const timeline = parseBreachTimeline(fullText);
 
-  // Auto-log Event Hash to Blockchain Audit Ledger
+  // Auto-log hashed Event to Blockchain Audit Ledger (zero plaintext PII persisted)
   let auditRecord = null;
   try {
     const { logThreatEvent } = require('../blockchain/auditLogger');
+    const activeSourceLabel = liveHits.length > 0
+      ? Array.from(new Set(liveHits.map(h => h.source || 'OSINT_FEED'))).join('+')
+      : 'Telegram_OSINT_Feed';
     auditRecord = await logThreatEvent({
       eventId: `search_${targetHash.substring(0, 12)}_${Date.now()}`,
       eventType: 'OSINT_BREACH_SEARCH',
-      query: normalizedQuery,
+      query: targetHash,
       riskScore: exposure.score,
       riskLevel: exposure.riskLevel,
-      sourceName: 'Telegram_OSINT_Feed'
+      sourceName: activeSourceLabel
     });
   } catch (blockchainErr) {
     console.warn('[SearchService Blockchain warning] Audit logging failed:', blockchainErr.message);
@@ -105,13 +114,15 @@ async function executeSearch(query, verifiedTarget, options = {}) {
     source: hit.source || 'Telegram OSINT Feed',
     title: hit.title || `${hit.source || 'Telegram OSINT'} Threat Intelligence Spill`,
     year: hit.year || new Date().getFullYear().toString(),
-    category: 'Telegram Intelligence',
+    category: hit.sourceType === 'CATALOG' ? 'k-Anonymity Breach Catalog' : 'Telegram Intelligence',
     sourceType: hit.sourceType || 'LIVE_SCRAPER',
     isSimulated: Boolean(hit.isSimulated),
     dataClasses: Array.isArray(hit.dataClasses) && hit.dataClasses.length ? hit.dataClasses : ['IDENTITY'],
     details: hit.isSimulated
       ? 'Upstream Telegram scraper stream for target.'
-      : 'Real-time threat spill captured from Telegram OSINT scraper.'
+      : (hit.sourceType === 'CATALOG'
+        ? 'Matched SHA-256 suffix in local k-Anonymity breach catalog.'
+        : 'Real-time threat spill captured from Telegram OSINT scraper.')
   }));
 
   if (records.length === 0 && sanitizedPackets.length > 0) {

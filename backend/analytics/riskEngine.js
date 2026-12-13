@@ -29,6 +29,15 @@ function analyzeExposure(rawText = '', query = '', aiAnalysis = null) {
         correlatedRecordPairs: 0,
         totalRecordPairs: 0,
         sharedFieldTypes: []
+      },
+      mlRisk: {
+        scoringMode: 'CLEAN_NO_BREACH',
+        heuristicScore: 0,
+        mlScore: 0,
+        mlSeverity: 'LOW',
+        modelsUsed: [],
+        xgboost: null,
+        textEnsemble: null
       }
     };
   }
@@ -143,9 +152,34 @@ function analyzeExposure(rawText = '', query = '', aiAnalysis = null) {
       }
     }
 
-  // Base score for confirmed breach
+  // Deterministic heuristic base score for confirmed breach
   rawScore = Math.max(20, rawScore);
-  const score = Math.min(100, Math.round(rawScore));
+  const heuristicScore = Math.min(100, Math.round(rawScore));
+
+  // Integrate real ML Risk Score (XGBoost + PyTorch Text CNN/RNN/Transformer + UrlBERT) when available
+  const hasMlScore = aiAnalysis && typeof aiAnalysis.ml_risk_score === 'number' && Number.isFinite(aiAnalysis.ml_risk_score);
+  const mlScore = hasMlScore ? Math.min(100, Math.max(0, Math.round(aiAnalysis.ml_risk_score * 100) / 100)) : null;
+
+  let score = heuristicScore;
+  if (hasMlScore && mlScore > 0) {
+    score = Math.min(100, Math.max(20, Math.round(heuristicScore * 0.45 + mlScore * 0.55)));
+    severityFactor = Math.max(severityFactor, roundFour(mlScore / 100));
+    breakdown.push({
+      factor: 'ML Risk Ensemble (XGBoost + Text Models)',
+      count: Array.isArray(aiAnalysis.models_used) && aiAnalysis.models_used.length > 0 ? aiAnalysis.models_used.length : 1,
+      points: Math.round(mlScore * 0.55)
+    });
+  }
+
+  const mlRisk = {
+    scoringMode: hasMlScore ? 'ML_ENSEMBLE_HYBRID' : 'HEURISTIC_FALLBACK',
+    heuristicScore,
+    mlScore,
+    mlSeverity: aiAnalysis?.ml_severity || null,
+    modelsUsed: Array.isArray(aiAnalysis?.models_used) ? aiAnalysis.models_used : [],
+    xgboost: aiAnalysis?.xgboost_analysis || null,
+    textEnsemble: aiAnalysis?.severity_analysis || null
+  };
 
   // Categorize Risk Level
   let riskLevel = 'LOW';
@@ -210,7 +244,8 @@ function analyzeExposure(rawText = '', query = '', aiAnalysis = null) {
       correlatedRecordPairs: correlatedPairs,
       totalRecordPairs,
       sharedFieldTypes: [...sharedFieldTypes]
-    }
+    },
+    mlRisk
   };
 }
 
