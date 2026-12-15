@@ -35,6 +35,9 @@ function scheduleAuditPersist(delayMs = 200) {
     auditPersistTimer = null;
     await flushAuditData();
   }, delayMs);
+  // Audit persistence is asynchronous housekeeping; it should not block
+  // graceful process exit (especially for tests and one-shot scripts).
+  if (auditPersistTimer && typeof auditPersistTimer.unref === 'function') auditPersistTimer.unref();
 }
 
 async function flushAuditData() {

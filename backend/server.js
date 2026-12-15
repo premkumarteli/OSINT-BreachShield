@@ -124,7 +124,8 @@ app.get('/api/auth/ping', (req, res) => {
 });
 
 // WebSocket Server for Android Gateway Relay
-const { setupGatewayWebSocket } = require('./gateway/gatewayWs');
+const { setupGatewayWebSocket, closeGatewayWebSocket } = require('./gateway/gatewayWs');
+const { closePool } = require('./auth/db');
 const server = http.createServer(app);
 setupGatewayWebSocket(server);
 
@@ -154,6 +155,15 @@ async function startServer(port = PORT) {
   });
 }
 
+/** Gracefully release network and database resources. */
+async function stopServer() {
+  closeGatewayWebSocket(server);
+  if (server.listening) {
+    await new Promise((resolve) => server.close(() => resolve()));
+  }
+  await closePool();
+}
+
 if (require.main === module) {
   startServer(PORT).catch(err => {
     console.error('[STARTUP] Blockchain setup failed:', err);
@@ -161,4 +171,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, server, startServer };
+module.exports = { app, server, startServer, stopServer };

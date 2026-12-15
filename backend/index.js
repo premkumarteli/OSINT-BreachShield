@@ -3,7 +3,7 @@
  * @description Application entrypoint delegating to modular server.js bootstrap.
  */
 
-const { app, server, startServer } = require('./server');
+const { app, server, startServer, stopServer } = require('./server');
 
 const PORT = Number(process.env.PORT || 5000);
 
@@ -14,5 +14,5 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, server, startServer };
+module.exports = { app, server, startServer, stopServer };
 

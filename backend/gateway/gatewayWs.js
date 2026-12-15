@@ -7,11 +7,12 @@ const { JWT_SECRET } = require('../config/env');
 const activeSockets = new Map();
 
 let wss = null;
+let upgradeHandler = null;
 
 function setupGatewayWebSocket(server) {
   wss = new WebSocketServer({ noServer: true });
 
-  server.on('upgrade', (request, socket, head) => {
+  upgradeHandler = (request, socket, head) => {
     const url = new URL(request.url, `http://${request.headers.host || 'localhost'}`);
     const pathname = url.pathname;
 
@@ -20,7 +21,8 @@ function setupGatewayWebSocket(server) {
         wss.emit('connection', ws, request);
       });
     }
-  });
+  };
+  server.on('upgrade', upgradeHandler);
 
   wss.on('connection', (ws, req) => {
     let currentDeviceId = null;
@@ -229,6 +231,20 @@ function setupGatewayWebSocket(server) {
   console.log('[Gateway WS] WebSocket server ready on /ws/gateway & /api/gateway/ws');
 }
 
+/** Close gateway sockets and detach the HTTP upgrade listener. */
+function closeGatewayWebSocket(server) {
+  if (server && upgradeHandler) server.removeListener('upgrade', upgradeHandler);
+  upgradeHandler = null;
+  for (const ws of activeSockets.values()) {
+    try { ws.close(1001, 'Server shutting down'); } catch (_) {}
+  }
+  activeSockets.clear();
+  if (wss) {
+    try { wss.close(); } catch (_) {}
+    wss = null;
+  }
+}
+
 /**
  * Dispatch SMS command to connected Android Phone in real-time
  */
@@ -272,6 +288,7 @@ function sendSmsToGateway(deviceId, requestId, phoneNumber, message) {
 
 module.exports = {
   setupGatewayWebSocket,
+  closeGatewayWebSocket,
   sendSmsToGateway,
   activeSockets
 };

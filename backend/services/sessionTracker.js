@@ -46,6 +46,9 @@ function schedulePersist(delayMs = 200) {
     persistTimer = null;
     await flushPersistedData();
   }, delayMs);
+  // Persistence is best-effort and must not keep short-lived CLI/test
+  // processes alive after their work has completed.
+  if (persistTimer && typeof persistTimer.unref === 'function') persistTimer.unref();
 }
 
 async function flushPersistedData() {
