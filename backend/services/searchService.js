@@ -50,7 +50,12 @@ async function executeSearch(query, verifiedTarget, options = {}) {
   }
 
   // Run Analytics & Timeline Parsers on multi-source threat intelligence text
-  const fullText = packets.map(p => p.info || '').join('\n\n');
+  // Exclude empty "no results" sentinel packets from other sources whenever real hits exist
+  const isCleanSentinel = (txt = '') => /no\s*results?(\s*found)?|no\s*public\s*breach\s*records|no\s*threat\s*records\s*detected|demo\s*mode\s*-\s*no\s*live\s*data|simulated\s*data\s*for\s*demonstration/i.test(String(txt));
+  const analysisPackets = liveHits.length > 0
+    ? packets.filter(p => !isCleanSentinel(p.info || '') || /PUBLIC BREACH CATALOG MATCH|Exposed Categories:|RECORD #|Password|Telephone|Document number/i.test(p.info || ''))
+    : packets;
+  const fullText = (analysisPackets.length > 0 ? analysisPackets : packets).map(p => p.info || '').join('\n\n');
   const aggregatedDataClasses = Array.from(new Set(
     liveHits.flatMap(h => Array.isArray(h.dataClasses) ? h.dataClasses : [])
   ));
@@ -60,7 +65,7 @@ async function executeSearch(query, verifiedTarget, options = {}) {
   try {
     const fetchFn = globalThis.fetch || require('node-fetch');
     const controller = new AbortController();
-    const aiTimeout = setTimeout(() => controller.abort(), 15000);
+    const aiTimeout = setTimeout(() => controller.abort(), 25000);
     const aiResp = await fetchFn(`${pythonServiceUrl.replace(/\/query\/?$/, '')}/api/ai/analyze-threat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

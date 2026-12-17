@@ -73,4 +73,24 @@ describe('Risk Engine - Cross-Record Entity Correlation', () => {
     assert.ok(result.score > 50, 'blended score reflects ML + PII risk');
     assert.ok(result.breakdown.some(f => f.factor.includes('ML Risk Ensemble')));
   });
+
+  it('8.6: scores k-Anonymity PUBLIC BREACH CATALOG MATCH with Exposed Categories and ML ensemble', () => {
+    const text = [
+      '[PUBLIC BREACH CATALOG MATCH]',
+      'Sources: RegistryTestBreach',
+      'Discovered Year: 2025',
+      'Exposed Categories: EMAIL, PASSWORD_HASH'
+    ].join('\n');
+    const aiAnalysis = {
+      ml_risk_score: 68.0,
+      ml_severity: 'HIGH',
+      max_phishing_probability: 0.0,
+      models_used: ['XGBoost-HIBP-Severity', 'Text-CNN'],
+      xgboost_analysis: { success: true, severity: 'HIGH', ml_severity_score: 72.0 },
+    };
+    const result = analyzeExposure(text, 'kanon@example.com', aiAnalysis);
+    assert.equal(result.mlRisk.scoringMode, 'ML_ENSEMBLE_HYBRID');
+    assert.ok(result.score >= 40, 'catalog password exposure + ML score produces non-zero score');
+    assert.ok(result.breakdown.some(f => f.factor.includes('Compromised Passwords')));
+  });
 });

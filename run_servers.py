@@ -202,14 +202,14 @@ def main():
         )
         processes.append((p_fastapi, "FastAPI (8001)"))
         threading.Thread(target=stream_log, args=(p_fastapi, "FastAPI", MAGENTA), daemon=True).start()
-        wait_for_service("http://127.0.0.1:8001/health", "FastAPI (8001)", max_retries=15)
+        wait_for_service("http://127.0.0.1:8001/health", "FastAPI (8001)", max_retries=35)
     else:
         print(f"{CYAN}[INFO] Live Scraper is OFF (using Local k-Anonymity & 1,027-Breach Store).{RESET}")
 
     # 2. Start Node.js Express Backend (Port 5000)
     kill_port(5000)
-    node_cmd = [node_bin, "--watch", "index.js"]
-    print(f"{CYAN}[2/3] Starting Node.js Express Backend on port 5000 (with auto-watch)...{RESET}")
+    node_cmd = [node_bin, "index.js"]
+    print(f"{CYAN}[2/3] Starting Node.js Express Backend on port 5000...{RESET}")
     p_node = subprocess.Popen(
         node_cmd,
         cwd=BACKEND_DIR,
@@ -222,9 +222,10 @@ def main():
     threading.Thread(target=stream_log, args=(p_node, "NodeJS ", CYAN), daemon=True).start()
 
     # Wait for Node.js backend to become healthy
-    wait_for_service("http://localhost:5000/health", "Node.js (5000)", max_retries=15)
+    wait_for_service("http://localhost:5000/health", "Node.js (5000)", max_retries=25)
 
     # 3. Start React Frontend (Port 3000)
+    kill_port(3000)
     frontend_env = os.environ.copy()
     frontend_env["PORT"] = "3000"
     frontend_env["BROWSER"] = "none"  # Prevent double browser tab
@@ -243,7 +244,7 @@ def main():
     threading.Thread(target=stream_log, args=(p_react, "React  ", GREEN), daemon=True).start()
 
     # Wait for React frontend
-    wait_for_service("http://localhost:3000", "React Frontend (3000)", max_retries=30)
+    wait_for_service("http://localhost:3000", "React Frontend (3000)", max_retries=45)
 
     # Open Browser once everything is verified running
     print(f"\n{GREEN}{BOLD}>>> All systems operational! Opening http://localhost:3000 in browser...{RESET}\n")

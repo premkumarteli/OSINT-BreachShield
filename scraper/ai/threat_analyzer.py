@@ -106,7 +106,10 @@ class OSINTThreatAnalyzer:
         start_t = time.perf_counter()
 
         clean_text = (text or "").strip()
-        is_clean_or_demo = not clean_text or bool(NO_RESULT_PATTERN.search(clean_text))
+        is_catalog_match = bool(re.search(r"PUBLIC BREACH CATALOG MATCH|Exposed Categories:", clean_text, re.IGNORECASE))
+        is_clean_or_demo = (not clean_text and not data_classes) or (
+            bool(NO_RESULT_PATTERN.search(clean_text)) and not is_catalog_match and not data_classes
+        )
 
         url_analyses = self.phishing_classifier.analyze_message_urls(clean_text)
         valid_probs = [u["phishing_probability"] for u in url_analyses if u.get("phishing_probability") is not None]

@@ -153,7 +153,7 @@ async function sendOtpEmail(toEmail, otpCode) {
 }
 
 // ---------------- Database Bootstrap & Resilient JSON Stores ----------------
-const INSTANCE_DIR = path.join(__dirname, '../../instance');
+const INSTANCE_DIR = path.join(__dirname, '../../../instance');
 const OTPS_JSON = path.join(INSTANCE_DIR, 'email_otps.json');
 
 function readJsonFile(filePath) {

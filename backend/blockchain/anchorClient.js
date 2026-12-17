@@ -126,12 +126,13 @@ class AnchorClient {
       try {
         console.log(`[ANCHOR CLIENT] Anchoring root ${merkleRoot} (attempt ${attempt + 1})`);
         
-        // Estimate gas
+        // Estimate gas and fetch latest pending nonce to avoid cached nonce collisions
         const gasEstimate = await this.contract.anchor.estimateGas(merkleRoot);
         const gasLimit = (gasEstimate * 120n) / 100n; // 120% buffer
+        const nonce = await this.provider.getTransactionCount(this.wallet.address, 'pending');
         
         // Send transaction
-        const tx = await this.contract.anchor(merkleRoot, { gasLimit });
+        const tx = await this.contract.anchor(merkleRoot, { gasLimit, nonce });
         console.log(`[ANCHOR CLIENT] Transaction sent: ${tx.hash}`);
         
         // Wait for confirmation

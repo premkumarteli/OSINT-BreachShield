@@ -603,7 +603,7 @@ router.put('/settings', requireAdminToken, (req, res) => {
 
     // Persist settings to disk
     try {
-      const settingsPath = path.join(__dirname, '..', 'instance', 'runtime_settings.json');
+      const settingsPath = path.join(__dirname, '..', '..', 'instance', 'runtime_settings.json');
       const instanceDir = path.dirname(settingsPath);
       if (!fs.existsSync(instanceDir)) fs.mkdirSync(instanceDir, { recursive: true });
       fs.writeFileSync(settingsPath, JSON.stringify(runtimeSettings, null, 2));

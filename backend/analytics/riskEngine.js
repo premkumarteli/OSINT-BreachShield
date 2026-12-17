@@ -5,7 +5,8 @@
 
 function analyzeExposure(rawText = '', query = '', aiAnalysis = null) {
   const text = String(rawText || '');
-  if (!text.trim() || /no\s*results?(\s*found)?|no\s*public\s*breach\s*records|scan\s*complete/i.test(text)) {
+  const hasCatalogMatch = /PUBLIC BREACH CATALOG MATCH|Exposed Categories:/i.test(text);
+  if (!text.trim() || (!hasCatalogMatch && /no\s*results?(\s*found)?|no\s*public\s*breach\s*records|scan\s*complete/i.test(text))) {
     return {
       score: 0,
       riskLevel: 'LOW',
@@ -70,31 +71,39 @@ function analyzeExposure(rawText = '', query = '', aiAnalysis = null) {
 
   // PII & Document Leak (+35 max)
   let severityFactor = 0.20;
-  if (docsFound.length > 0 || /document\s*number|aadhaar/i.test(text)) {
+  if (docsFound.length > 0 || /document\s*number|aadhaar|NATIONAL_ID/i.test(text)) {
     rawScore += 35;
     severityFactor = 0.95;
     breakdown.push({ factor: 'National ID / Document Leak', count: Math.max(1, docsFound.length), points: 35 });
   }
 
   // Passwords (+30 max)
-  if (passwordsFound.length > 0) {
-    const pwPts = Math.min(30, passwordsFound.length * 20);
+  const hasCatalogPassword = /Exposed Categories:[^\n]*(PASSWORD|CREDENTIALS)/i.test(text);
+  if (passwordsFound.length > 0 || hasCatalogPassword) {
+    const pwCount = Math.max(passwordsFound.length, hasCatalogPassword ? 1 : 0);
+    const pwPts = Math.min(30, pwCount * 20);
     rawScore += pwPts;
     severityFactor = Math.max(severityFactor, 0.85);
-    breakdown.push({ factor: 'Compromised Passwords / Hashes', count: passwordsFound.length, points: pwPts });
+    breakdown.push({ factor: 'Compromised Passwords / Hashes', count: pwCount, points: pwPts });
   }
 
   // Physical Address (+20 max)
-  if (addressMatches.length > 0 || /adres|address/i.test(text)) {
+  if (addressMatches.length > 0 || /adres|address|PHYSICAL_ADDRESS/i.test(text)) {
     rawScore += 20;
     breakdown.push({ factor: 'Physical Address / PII Exposed', count: Math.max(1, addressMatches.length), points: 20 });
   }
 
   // Contact Info (+15 max)
-  if (phonesFound.length > 0 || /telephone|mobile/i.test(text)) {
+  if (phonesFound.length > 0 || /telephone|mobile|\bPHONE\b/i.test(text)) {
     const phonePts = Math.min(15, Math.max(1, phonesFound.length) * 10);
     rawScore += phonePts;
     breakdown.push({ factor: 'Phone Numbers Linked', count: Math.max(1, phonesFound.length), points: phonePts });
+  }
+
+  // Catalog Email Exposure (+15 baseline when no stronger factor already triggered above 20)
+  if (rawScore === 0 && hasCatalogMatch) {
+    rawScore += 15;
+    breakdown.push({ factor: 'Public Breach Catalog Match', count: 1, points: 15 });
   }
 
   // Multiple Leak Sources (+15 max)

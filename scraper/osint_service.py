@@ -197,7 +197,7 @@ def parse_page_info_from_message(msg_text: str):
     return None, None
 
 
-async def get_message_with_keyboard_and_page(bot_entity):
+async def get_message_with_keyboard_and_page(bot_entity, min_msg_id=None):
     """Find the most recent message from the bot with inline buttons.
     Also try to parse page info from button texts or message text.
     """
@@ -205,6 +205,8 @@ async def get_message_with_keyboard_and_page(bot_entity):
     target = None
     cur = tot = None
     for msg in msgs:
+        if min_msg_id is not None and getattr(msg, 'id', 0) <= min_msg_id:
+            continue
         # Prefer messages that have inline keyboard
         if getattr(msg, 'reply_markup', None) and hasattr(msg.reply_markup, 'rows'):
             target = msg
@@ -229,6 +231,8 @@ async def get_message_with_keyboard_and_page(bot_entity):
     # If not found, fallback to first substantial text message
     if not target:
         for msg in msgs:
+            if min_msg_id is not None and getattr(msg, 'id', 0) <= min_msg_id:
+                continue
             if msg.text and len(msg.text) > 50:
                 target = msg
                 c, t = parse_page_info_from_message(msg.text)
@@ -271,13 +275,19 @@ async def startup_event():
         except Exception as exc:
             print(f"[Telethon Startup Warning] Telegram connection error: {exc}")
 
-    # Pre-warm AI model pipelines so first user search doesn't experience cold-start latency
+    # Pre-warm all active ML/AI model pipelines so first user search has low latency
     if AI_MODULE_ACTIVE:
         try:
-            ai_analyzer.analyze_threat_payload("warmup query", "0000000000")
-            print("[AI Module] Model pipelines warmed up and ready.")
+            await asyncio.to_thread(
+                ai_analyzer.analyze_threat_payload,
+                "Leaked password=123 http://example-login-check.invalid",
+                "warmup@example.com",
+                ["Email addresses", "Passwords"],
+                1,
+            )
+            print("[AI Module] Model pipelines warmed up and ready.", flush=True)
         except Exception as warm_err:
-            print(f"[AI Module Warmup Notice] {warm_err}")
+            print(f"[AI Module Warmup Notice] {warm_err}", flush=True)
 
 
     # background keepalive to keep Telethon session fresh
@@ -500,100 +510,104 @@ async def send_query(q: Query):
                     return {'packets': [{'info': demo_info}], 'response': demo_info, 'pagination': {'current': 1, 'total': 1}}
 
                 # --- MULTI-PAGE AUTOMATIC DISCOVERY & INGESTION ---
-                # Check whether the Telegram bot returned pagination buttons (e.g. 1\3, 1/3)
-                try:
-                    bot_entity = await client.get_entity(bot_username)
-                    target_msg, cur, tot = await get_message_with_keyboard_and_page(bot_entity)
-                    update_pagination_state(target_msg, cur, tot)
+                # Check whether the current Telegram bot reply returned pagination buttons
+                if has_leak_card:
+                    try:
+                        bot_entity = await client.get_entity(bot_username)
+                        target_msg, cur, tot = await get_message_with_keyboard_and_page(bot_entity, min_msg_id=sent_msg.id)
+                        update_pagination_state(target_msg, cur, tot)
 
-                    if target_msg and tot and tot > 1:
-                        print(f"[Multi-Page Discovery] Detected {tot} total pages of breach intelligence. Auto-fetching all pages...", flush=True)
-                        max_pages_to_fetch = min(tot, 10)
-                        current_p = cur or 1
+                        if target_msg and tot and tot > 1:
+                            print(f"[Multi-Page Discovery] Detected {tot} total pages of breach intelligence. Auto-fetching all pages...", flush=True)
+                            max_pages_to_fetch = min(tot, 6)
+                            current_p = cur or 1
+                            pag_deadline = asyncio.get_event_loop().time() + 18.0
 
-                        for page_num in range(current_p + 1, max_pages_to_fetch + 1):
-                            try:
-                                rows = getattr(target_msg.reply_markup, 'rows', []) or []
-                                next_row = None
-                                next_col = None
-                                next_text = None
-                                for r_idx, row in enumerate(rows):
-                                    buttons = getattr(row, 'buttons', []) or []
-                                    for c_idx, b in enumerate(buttons):
-                                        t = getattr(b, 'text', '') or ''
-                                        if any(x in t for x in ['▶', '➡', '➜', '→', 'Next', 'next', '>']) and not any(p in t for p in ['⬅', '◀', 'Prev', '<']):
-                                            next_row = r_idx
-                                            next_col = c_idx
-                                            next_text = t
+                            for page_num in range(current_p + 1, max_pages_to_fetch + 1):
+                                if asyncio.get_event_loop().time() >= pag_deadline:
+                                    break
+                                try:
+                                    rows = getattr(target_msg.reply_markup, 'rows', []) or []
+                                    next_row = None
+                                    next_col = None
+                                    next_text = None
+                                    for r_idx, row in enumerate(rows):
+                                        buttons = getattr(row, 'buttons', []) or []
+                                        for c_idx, b in enumerate(buttons):
+                                            t = getattr(b, 'text', '') or ''
+                                            if any(x in t for x in ['▶', '➡', '➜', '→', 'Next', 'next', '>']) and not any(p in t for p in ['⬅', '◀', 'Prev', '<']):
+                                                next_row = r_idx
+                                                next_col = c_idx
+                                                next_text = t
+                                                break
+                                        if next_row is not None:
                                             break
-                                    if next_row is not None:
-                                        break
 
-                                if next_row is not None and next_col is not None:
-                                    # Set up queue for this specific page click
-                                    p_queue = asyncio.Queue()
-                                    async def _on_page_update(ev):
-                                        txt = getattr(ev, 'text', None) or (getattr(ev.message, 'message', '') if hasattr(ev, 'message') else '')
-                                        if txt:
-                                            await p_queue.put(txt)
+                                    if next_row is not None and next_col is not None:
+                                        # Set up queue for this specific page click
+                                        p_queue = asyncio.Queue()
+                                        async def _on_page_update(ev):
+                                            txt = getattr(ev, 'text', None) or (getattr(ev.message, 'message', '') if hasattr(ev, 'message') else '')
+                                            if txt:
+                                                await p_queue.put(txt)
 
-                                    h_new = _on_page_update
-                                    h_edit = _on_page_update
-                                    client.add_event_handler(h_new, events.NewMessage(from_users=bot_username))
-                                    client.add_event_handler(h_edit, events.MessageEdited(from_users=bot_username))
+                                        h_new = _on_page_update
+                                        h_edit = _on_page_update
+                                        client.add_event_handler(h_new, events.NewMessage(from_users=bot_username))
+                                        client.add_event_handler(h_edit, events.MessageEdited(from_users=bot_username))
 
-                                    try:
-                                        # Click the inline button via the message object in Telethon
                                         try:
-                                            await target_msg.click(next_row, next_col)
-                                        except Exception as c_err:
-                                            if next_text:
-                                                await target_msg.click(text=next_text)
-                                            else:
-                                                raise c_err
-                                        page_content = None
-
-                                        # Wait for new message or edited message
-                                        try:
-                                            page_content = await asyncio.wait_for(p_queue.get(), timeout=4.0)
-                                        except asyncio.TimeoutError:
-                                            pass
-
-                                        if not page_content:
-                                            await asyncio.sleep(1.0)
+                                            # Click the inline button via the message object in Telethon
                                             try:
-                                                refreshed = await client.get_messages(bot_entity, ids=target_msg.id)
-                                                if refreshed and refreshed.text and refreshed.text not in messages:
-                                                    page_content = refreshed.text
-                                                    target_msg = refreshed
-                                            except Exception:
+                                                await target_msg.click(next_row, next_col)
+                                            except Exception as c_err:
+                                                if next_text:
+                                                    await target_msg.click(text=next_text)
+                                                else:
+                                                    raise c_err
+                                            page_content = None
+
+                                            # Wait for new message or edited message
+                                            try:
+                                                page_content = await asyncio.wait_for(p_queue.get(), timeout=4.0)
+                                            except asyncio.TimeoutError:
                                                 pass
 
-                                        if not page_content:
-                                            msg_after, _, _ = await get_message_with_keyboard_and_page(bot_entity)
-                                            if msg_after and msg_after.text and msg_after.text not in messages:
-                                                page_content = msg_after.text
-                                                target_msg = msg_after
+                                            if not page_content:
+                                                await asyncio.sleep(1.0)
+                                                try:
+                                                    refreshed = await client.get_messages(bot_entity, ids=target_msg.id)
+                                                    if refreshed and refreshed.text and refreshed.text not in messages:
+                                                        page_content = refreshed.text
+                                                        target_msg = refreshed
+                                                except Exception:
+                                                    pass
 
-                                        if page_content and page_content not in messages:
-                                            messages.append(page_content)
-                                            print(f"[Multi-Page Ingestion] Successfully ingested page {page_num}/{tot} ({len(page_content)} bytes)", flush=True)
-                                        else:
-                                            # No updated page received; stop pagination
-                                            break
-                                    finally:
-                                        try:
-                                            client.remove_event_handler(h_new)
-                                            client.remove_event_handler(h_edit)
-                                        except Exception:
-                                            pass
-                                else:
+                                            if not page_content:
+                                                msg_after, _, _ = await get_message_with_keyboard_and_page(bot_entity, min_msg_id=sent_msg.id)
+                                                if msg_after and msg_after.text and msg_after.text not in messages:
+                                                    page_content = msg_after.text
+                                                    target_msg = msg_after
+
+                                            if page_content and page_content not in messages:
+                                                messages.append(page_content)
+                                                print(f"[Multi-Page Ingestion] Successfully ingested page {page_num}/{tot} ({len(page_content)} bytes)", flush=True)
+                                            else:
+                                                # No updated page received; stop pagination
+                                                break
+                                        finally:
+                                            try:
+                                                client.remove_event_handler(h_new)
+                                                client.remove_event_handler(h_edit)
+                                            except Exception:
+                                                pass
+                                    else:
+                                        break
+                                except Exception as page_fetch_err:
+                                    print(f"[Multi-Page Ingestion Warning] Failed on page {page_num}: {page_fetch_err}", flush=True)
                                     break
-                            except Exception as page_fetch_err:
-                                print(f"[Multi-Page Ingestion Warning] Failed on page {page_num}: {page_fetch_err}", flush=True)
-                                break
-                except Exception as pag_err:
-                    print(f"[Pagination check notice] {pag_err}", flush=True)
+                    except Exception as pag_err:
+                        print(f"[Pagination check notice] {pag_err}", flush=True)
 
                 messages_cleaned = [strip_emojis(m) for m in messages]
                 full_text = "\n\n".join(messages_cleaned)
@@ -610,7 +624,7 @@ async def send_query(q: Query):
                 ai_data = None
                 if AI_MODULE_ACTIVE:
                     try:
-                        ai_data = ai_analyzer.analyze_threat_payload(full_text, target_q)
+                        ai_data = await asyncio.to_thread(ai_analyzer.analyze_threat_payload, full_text, target_q)
                     except Exception as ai_err:
                         print(f"[AI Analysis Error] {ai_err}")
 

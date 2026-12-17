@@ -52,8 +52,12 @@ class PhishingURLClassifier:
             return
         try:
             from transformers import AutoTokenizer, AutoModelForSequenceClassification
-            self.hf_tokenizer = AutoTokenizer.from_pretrained(self.model_repo, revision="main")  # nosec B615
-            self.hf_model = AutoModelForSequenceClassification.from_pretrained(self.model_repo, revision="main")  # nosec B615
+            try:
+                self.hf_tokenizer = AutoTokenizer.from_pretrained(self.model_repo, revision="main", local_files_only=True)  # nosec B615
+                self.hf_model = AutoModelForSequenceClassification.from_pretrained(self.model_repo, revision="main", local_files_only=True)  # nosec B615
+            except Exception:
+                self.hf_tokenizer = AutoTokenizer.from_pretrained(self.model_repo, revision="main")  # nosec B615
+                self.hf_model = AutoModelForSequenceClassification.from_pretrained(self.model_repo, revision="main")  # nosec B615
             self.hf_model.eval()
         except Exception as e:
             self.hf_tokenizer = None
