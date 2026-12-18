@@ -2,7 +2,6 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import AppRouter, { VerifyOtpRedirect } from './AppRouter';
-import LandingPage from './pages/LandingPage';
 import SearchPage from './pages/SearchPage';
 import VerifyOtpPage from './pages/VerifyOtpPage';
 import ScanningPage from './pages/ScanningPage';
@@ -21,17 +20,15 @@ beforeEach(() => {
   jest.clearAllMocks();
 });
 
-describe('AppRouter Integration & LandingPage', () => {
-  test('(c) "/" renders the landing stub with headline and CTA linking to /search', () => {
-    sessionStorage.setItem('breachshield_intro_seen', 'true');
+describe('AppRouter Integration & Root Search Route', () => {
+  test('"/" renders SearchPage directly without intro or landing page', () => {
     render(<AppRouter />);
-    expect(screen.getByText(/Check whether your email or phone appears in known breaches/i)).toBeInTheDocument();
-    const ctaLink = screen.getByRole('link', { name: /Check my exposure/i });
-    expect(ctaLink).toBeInTheDocument();
-    expect(ctaLink).toHaveAttribute('href', '/search');
+    expect(screen.getByText('OSINT SEARCH')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/enter email/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /generate-otp-button/i })).toBeInTheDocument();
   });
 
-  test('(d) Navbar brand is a Link pointing to "/"', () => {
+  test('Navbar brand is a Link pointing to "/"', () => {
     render(
       <MemoryRouter>
         <Navbar />
@@ -40,369 +37,6 @@ describe('AppRouter Integration & LandingPage', () => {
     const brandLink = screen.getByRole('link', { name: /BreachShield Home/i });
     expect(brandLink).toBeInTheDocument();
     expect(brandLink).toHaveAttribute('href', '/');
-  });
-
-  test('(a) IntroLogoAnimation does not render when sessionStorage flag is set', () => {
-    sessionStorage.setItem('breachshield_intro_seen', 'true');
-    const { container } = render(
-      <MemoryRouter>
-        <LandingPage />
-      </MemoryRouter>
-    );
-    expect(container.querySelector('.intro-container')).not.toBeInTheDocument();
-    expect(screen.getByText(/Check whether your email or phone appears in known breaches/i)).toBeInTheDocument();
-  });
-
-  test('(b) Skip button sets the sessionStorage flag, makes Navbar brand visible, and unmounts the overlay', () => {
-    sessionStorage.clear();
-    const { container } = render(
-      <MemoryRouter>
-        <LandingPage />
-      </MemoryRouter>
-    );
-
-    // Overlay is present initially
-    expect(container.querySelector('.intro-container')).toBeInTheDocument();
-    const skipBtn = screen.getByRole('button', { name: /Skip Intro Animation/i });
-    expect(skipBtn).toBeInTheDocument();
-
-    // Navbar brand is hidden while intro is active
-    const navIcon = container.querySelector('#navbar-brand-icon');
-    const navWord = container.querySelector('#navbar-brand-text');
-    expect(navIcon).toHaveStyle({ visibility: 'hidden' });
-    expect(navWord).toHaveStyle({ visibility: 'hidden' });
-
-    // Click Skip
-    fireEvent.click(skipBtn);
-
-    // Flag is set, overlay unmounted, Navbar brand visible
-    expect(sessionStorage.getItem('breachshield_intro_seen')).toBe('true');
-    expect(container.querySelector('.intro-container')).not.toBeInTheDocument();
-    expect(navIcon).toHaveStyle({ visibility: 'visible' });
-    expect(navWord).toHaveStyle({ visibility: 'visible' });
-    expect(screen.getByText(/Check whether your email or phone appears in known breaches/i)).toBeInTheDocument();
-  });
-
-  test('Phase 3 (a): all section ids render in LandingPage', () => {
-    sessionStorage.setItem('breachshield_intro_seen', 'true');
-    const { container } = render(
-      <MemoryRouter>
-        <LandingPage />
-      </MemoryRouter>
-    );
-
-    expect(container.querySelector('#how-it-works')).toBeInTheDocument();
-    expect(container.querySelector('#sample-result')).toBeInTheDocument();
-    expect(container.querySelector('#about')).toBeInTheDocument();
-    expect(container.querySelector('#team')).toBeInTheDocument();
-    expect(container.querySelector('#contact')).toBeInTheDocument();
-  });
-
-  test('Phase 3 (b): Team array renders 1 entry as spotlight and 2 entries as grid, hiding empty links', () => {
-    sessionStorage.setItem('breachshield_intro_seen', 'true');
-    
-    // 1 member -> spotlight
-    const singleTeam = [
-      { name: 'Premkumar Teli', role: 'Security Architect', bio: 'Bio test', links: { github: 'https://github.com/premkumarteli', linkedin: '' } }
-    ];
-    const { rerender } = render(
-      <MemoryRouter>
-        <LandingPage team={singleTeam} />
-      </MemoryRouter>
-    );
-    expect(screen.getByTestId('team-spotlight')).toBeInTheDocument();
-    expect(screen.getByText('Premkumar Teli')).toBeInTheDocument();
-    // GitHub link present, LinkedIn link hidden because URL is empty
-    expect(screen.getByRole('link', { name: /GitHub/i })).toHaveAttribute('href', 'https://github.com/premkumarteli');
-    expect(screen.queryByRole('link', { name: /LinkedIn/i })).not.toBeInTheDocument();
-
-    // 2 members -> grid
-    const multiTeam = [
-      { name: 'Premkumar Teli', role: 'Security Architect', bio: 'Bio 1', links: { github: '', linkedin: '' } },
-      { name: 'Second Member', role: 'Security Engineer', bio: 'Bio 2', links: { github: 'https://github.com/member2', linkedin: '' } }
-    ];
-    rerender(
-      <MemoryRouter>
-        <LandingPage team={multiTeam} />
-      </MemoryRouter>
-    );
-    expect(screen.getByTestId('team-grid')).toBeInTheDocument();
-    expect(screen.getByText('Premkumar Teli')).toBeInTheDocument();
-    expect(screen.getByText('Second Member')).toBeInTheDocument();
-  });
-
-  test('Phase 3 (c): sample card contains the text "Sample"', () => {
-    sessionStorage.setItem('breachshield_intro_seen', 'true');
-    render(
-      <MemoryRouter>
-        <LandingPage />
-      </MemoryRouter>
-    );
-    expect(screen.getAllByText(/Sample/i).length).toBeGreaterThan(0);
-    expect(screen.getByText(/Sample data/i)).toBeInTheDocument();
-  });
-
-  test('Phase 3 (d): Navbar links point to the right anchors (#about, #team, #contact)', () => {
-    render(
-      <MemoryRouter>
-        <Navbar />
-      </MemoryRouter>
-    );
-    expect(screen.getByRole('link', { name: /About/i })).toHaveAttribute('href', '#about');
-    expect(screen.getByRole('link', { name: /Team/i })).toHaveAttribute('href', '#team');
-    expect(screen.getByRole('link', { name: /Contact/i })).toHaveAttribute('href', '#contact');
-  });
-
-  test('Phase 2.1/3.1 (a): Navbar and overlay use the same logo src', () => {
-    sessionStorage.clear();
-    const { container } = render(
-      <MemoryRouter initialEntries={['/']}>
-        <LandingPage />
-      </MemoryRouter>
-    );
-    const logos = container.querySelectorAll('img[src="/logo-icon-mark.png"]');
-    expect(logos.length).toBeGreaterThanOrEqual(2);
-    const overlayLogoSrc = logos[0].getAttribute('src');
-    const navbarLogoSrc = logos[1].getAttribute('src');
-    expect(overlayLogoSrc).toBe(navbarLogoSrc);
-    expect(overlayLogoSrc).toBe('/logo-icon-mark.png');
-  });
-
-  test('Phase 2.8: landing-page-root class is added to documentElement on mount and removed on unmount', () => {
-    sessionStorage.setItem('breachshield_intro_seen', 'true');
-    expect(document.documentElement.classList.contains('landing-page-root')).toBe(false);
-
-    const { unmount } = render(
-      <MemoryRouter initialEntries={['/']}>
-        <LandingPage />
-      </MemoryRouter>
-    );
-    expect(document.documentElement.classList.contains('landing-page-root')).toBe(true);
-
-    unmount();
-    expect(document.documentElement.classList.contains('landing-page-root')).toBe(false);
-  });
-
-  test('Phase 2.1/3.1 (b): body scroll is locked while overlay is mounted and restored after Skip', () => {
-    sessionStorage.clear();
-    render(
-      <MemoryRouter initialEntries={['/']}>
-        <LandingPage />
-      </MemoryRouter>
-    );
-    expect(document.body.style.overflow).toBe('hidden');
-
-    const skipBtn = screen.getByRole('button', { name: /Skip Intro/i });
-    fireEvent.click(skipBtn);
-
-    expect(document.body.style.overflow).toBe('');
-  });
-
-  test('Phase 2.1/3.1 (c): About text contains no occurrence of "storing", "compliance", "privacy-first", "encrypt"', () => {
-    sessionStorage.setItem('breachshield_intro_seen', 'true');
-    const { container } = render(
-      <MemoryRouter initialEntries={['/']}>
-        <LandingPage />
-      </MemoryRouter>
-    );
-    const aboutSection = container.querySelector('#about');
-    expect(aboutSection).toBeInTheDocument();
-    const text = aboutSection.textContent.toLowerCase();
-    ['storing', 'compliance', 'privacy-first', 'encrypt'].forEach((term) => {
-      expect(text).not.toContain(term);
-    });
-  });
-
-  test('Phase 2.2: decode rejecting or unavailable still starts the intro sequence without hanging', async () => {
-    sessionStorage.clear();
-    const origDecode = window.Image.prototype.decode;
-    await act(async () => {
-      render(
-        <MemoryRouter initialEntries={['/']}>
-          <LandingPage />
-        </MemoryRouter>
-      );
-    });
-
-    expect(screen.getByRole('button', { name: /Skip Intro/i })).toBeInTheDocument();
-
-    if (origDecode) {
-      window.Image.prototype.decode = origDecode;
-    } else {
-      delete window.Image.prototype.decode;
-    }
-  });
-
-  test('Phase 2.3: no layoutId attribute exists on any element in Intro or Navbar', () => {
-    sessionStorage.clear();
-    const { container } = render(
-      <MemoryRouter>
-        <LandingPage />
-      </MemoryRouter>
-    );
-
-    // Check across all elements in container for layoutId / layout-id / data-framer-layout-id
-    const elementsWithLayoutId = container.querySelectorAll(
-      '[layoutid], [layoutId], [data-framer-layout-id], [data-layoutid]'
-    );
-    expect(elementsWithLayoutId.length).toBe(0);
-
-    // Also verify Navbar standalone
-    const { container: navContainer } = render(
-      <MemoryRouter>
-        <Navbar />
-      </MemoryRouter>
-    );
-    const navLayoutIds = navContainer.querySelectorAll(
-      '[layoutid], [layoutId], [data-framer-layout-id], [data-layoutid]'
-    );
-    expect(navLayoutIds.length).toBe(0);
-  });
-
-  test('Phase 2.3/2.4: window width resize mid-intro triggers handleSkip and unmounts intro', () => {
-    sessionStorage.clear();
-    const originalWidth = window.innerWidth;
-    const { container } = render(
-      <MemoryRouter>
-        <LandingPage />
-      </MemoryRouter>
-    );
-
-    expect(container.querySelector('.intro-container')).toBeInTheDocument();
-
-    // Trigger window width resize event
-    window.innerWidth = originalWidth + 100;
-    act(() => {
-      window.dispatchEvent(new Event('resize'));
-    });
-
-    expect(sessionStorage.getItem('breachshield_intro_seen')).toBe('true');
-    expect(container.querySelector('.intro-container')).not.toBeInTheDocument();
-    window.innerWidth = originalWidth;
-  });
-
-  test('Phase 2.4: height-only resize does not skip intro', () => {
-    sessionStorage.clear();
-    const originalHeight = window.innerHeight;
-    const { container } = render(
-      <MemoryRouter>
-        <LandingPage />
-      </MemoryRouter>
-    );
-
-    expect(container.querySelector('.intro-container')).toBeInTheDocument();
-
-    // Trigger height-only resize event (e.g. mobile URL bar)
-    window.innerHeight = originalHeight + 200;
-    act(() => {
-      window.dispatchEvent(new Event('resize'));
-    });
-
-    // Still running and not skipped
-    expect(container.querySelector('.intro-container')).toBeInTheDocument();
-    expect(sessionStorage.getItem('breachshield_intro_seen')).toBeNull();
-    window.innerHeight = originalHeight;
-  });
-
-  test('Phase 2.4b: word containers have clip-path inset(0 100% 0 0) and visibility hidden before wordmark step', () => {
-    sessionStorage.clear();
-    const { container } = render(
-      <MemoryRouter>
-        <LandingPage />
-      </MemoryRouter>
-    );
-
-    const wordmark = container.querySelector('.intro-dock-wordmark');
-    expect(wordmark).toHaveStyle({ visibility: 'hidden' });
-
-    const wordWhite = container.querySelector('.intro-word-white');
-    const wordBlue = container.querySelector('.intro-word-blue');
-    expect(wordWhite).toBeInTheDocument();
-    expect(wordBlue).toBeInTheDocument();
-    expect(wordWhite.style.clipPath).toContain('inset(-24px 100% -24px -24px)');
-    expect(wordBlue.style.clipPath).toContain('inset(-24px 100% -24px -24px)');
-  });
-
-  test('Phase 2.4: Skip button is absent after the dock starts and absent after completion', () => {
-    sessionStorage.clear();
-    const { container } = render(
-      <MemoryRouter>
-        <LandingPage />
-      </MemoryRouter>
-    );
-
-    const skipBtn = screen.getByRole('button', { name: /Skip Intro Animation/i });
-    expect(skipBtn).toBeInTheDocument();
-
-    // Trigger Skip
-    fireEvent.click(skipBtn);
-
-    // After completion, skip button is absent
-    expect(screen.queryByRole('button', { name: /Skip Intro Animation/i })).not.toBeInTheDocument();
-    expect(container.querySelector('.intro-skip-btn')).not.toBeInTheDocument();
-  });
-
-  test('Phase 2.5: sheen and bloom are present during intro mount, and absent after Skip or completion', () => {
-    sessionStorage.clear();
-    const { container } = render(
-      <MemoryRouter>
-        <LandingPage />
-      </MemoryRouter>
-    );
-
-    // Elements exist in initial mount state
-    expect(container.querySelector('.intro-bloom')).toBeInTheDocument();
-    expect(container.querySelector('.intro-sheen-container')).toBeInTheDocument();
-
-    const skipBtn = screen.getByRole('button', { name: /Skip Intro Animation/i });
-    fireEvent.click(skipBtn);
-
-    // Entire intro overlay unmounts cleanly with no leftover bloom or sheen layers
-    expect(container.querySelector('.intro-bloom')).not.toBeInTheDocument();
-    expect(container.querySelector('.intro-sheen-container')).not.toBeInTheDocument();
-    expect(container.querySelector('.intro-container')).not.toBeInTheDocument();
-  });
-
-  test('Phase 2.5: reduced-motion does not mount or immediately cleans up sheen and bloom layers', () => {
-    // When intro is marked seen or skipped under reduced-motion, no sheen or bloom persists
-    sessionStorage.setItem('breachshield_intro_seen', 'true');
-    const { container } = render(
-      <MemoryRouter>
-        <LandingPage />
-      </MemoryRouter>
-    );
-
-    expect(container.querySelector('.intro-bloom')).not.toBeInTheDocument();
-    expect(container.querySelector('.intro-sheen-container')).not.toBeInTheDocument();
-    expect(container.querySelector('.intro-container')).not.toBeInTheDocument();
-  });
-
-  test('Phase 2.3: overlay is decorative with aria-hidden="true" and skip button is keyboard-reachable', () => {
-    sessionStorage.clear();
-    const { container } = render(
-      <MemoryRouter>
-        <LandingPage />
-      </MemoryRouter>
-    );
-
-    const overlay = container.querySelector('.intro-overlay');
-    expect(overlay).toHaveAttribute('aria-hidden', 'true');
-    expect(overlay).not.toHaveAttribute('role', 'dialog');
-    expect(overlay).not.toHaveAttribute('aria-modal');
-
-    // Skip button is outside the aria-hidden container
-    const skipBtn = screen.getByRole('button', { name: /Skip Intro Animation/i });
-    expect(skipBtn).toBeInTheDocument();
-    expect(overlay.contains(skipBtn)).toBe(false);
-
-    // Wordmark has single aria-label="BreachShield" with individual letters aria-hidden="true"
-    const wordmark = container.querySelector('.intro-dock-wordmark');
-    expect(wordmark).toHaveAttribute('aria-label', 'BreachShield');
-    const letters = wordmark.querySelectorAll('.intro-letter');
-    expect(letters.length).toBe(12);
-    letters.forEach((letter) => {
-      expect(letter).toHaveAttribute('aria-hidden', 'true');
-    });
   });
 
   test('renders SearchPage when directly visiting /search', () => {
@@ -1252,7 +886,7 @@ describe('Phase 5+6: /scanning, results states, and guards', () => {
       expect(container.textContent).not.toContain('@admin_osint');
     });
 
-    test('Navbar uses shared Chrome and links point to /#about, /#team, /#contact on non-landing routes', () => {
+    test('Navbar uses shared Chrome and marks Search link inactive on /results', () => {
       render(
         <MemoryRouter initialEntries={[{ pathname: '/results', state: { result: testResult } }]}>
           <Routes>
@@ -1261,14 +895,13 @@ describe('Phase 5+6: /scanning, results states, and guards', () => {
         </MemoryRouter>
       );
 
-      expect(screen.getByRole('link', { name: /About/i })).toHaveAttribute('href', '/#about');
-      expect(screen.getByRole('link', { name: /Team/i })).toHaveAttribute('href', '/#team');
-      expect(screen.getByRole('link', { name: /Contact/i })).toHaveAttribute('href', '/#contact');
+      expect(screen.queryByRole('link', { name: /About/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: /Team/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: /Contact/i })).not.toBeInTheDocument();
 
-      // Home link is not active on /results
-      const homeLink = screen.getByRole('link', { name: /^Home$/i });
-      expect(homeLink).toHaveAttribute('href', '/');
-      expect(homeLink).not.toHaveClass('active');
+      const searchLink = screen.getByRole('link', { name: /^Search$/i });
+      expect(searchLink).toHaveAttribute('href', '/');
+      expect(searchLink).not.toHaveClass('active');
     });
   });
 

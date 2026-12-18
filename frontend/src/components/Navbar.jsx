@@ -1,26 +1,9 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { motion, useReducedMotion } from 'framer-motion';
 
-export default function Navbar({ isIntroActive = false }) {
+export default function Navbar() {
   const location = useLocation();
-  const shouldReduceMotion = useReducedMotion();
-  const isLandingRoute = location.pathname === '/';
-
-  const handleAnchorClick = (e, targetId) => {
-    if (isLandingRoute) {
-      const targetElement = document.getElementById(targetId);
-      if (targetElement) {
-        e.preventDefault();
-        targetElement.scrollIntoView({
-          behavior: shouldReduceMotion ? 'auto' : 'smooth'
-        });
-        try {
-          window.history.pushState(null, '', `#${targetId}`);
-        } catch (_) {}
-      }
-    }
-  };
+  const isSearchRoute = location.pathname === '/' || location.pathname === '/search';
 
   return (
     <header className="concept-navbar" role="banner">
@@ -34,10 +17,7 @@ export default function Navbar({ isIntroActive = false }) {
             flexShrink: 0,
             display: 'flex',
             alignItems: 'center',
-            justifyContent: 'center',
-            visibility: isIntroActive ? 'hidden' : 'visible',
-            opacity: isIntroActive ? 0 : 1,
-            transition: 'opacity 0.6s ease'
+            justifyContent: 'center'
           }}
         >
           <img
@@ -48,15 +28,7 @@ export default function Navbar({ isIntroActive = false }) {
           />
         </div>
 
-        <div
-          id="navbar-brand-text"
-          className="brand-text-wrap"
-          style={{
-            visibility: isIntroActive ? 'hidden' : 'visible',
-            opacity: isIntroActive ? 0 : 1,
-            transition: 'opacity 0.6s ease'
-          }}
-        >
+        <div id="navbar-brand-text" className="brand-text-wrap">
           <span className="brand-name">
             <span className="brand-text-white">BREACH</span>
             <span className="brand-text-blue">SHIELD</span>
@@ -64,36 +36,11 @@ export default function Navbar({ isIntroActive = false }) {
         </div>
       </Link>
 
-      <motion.nav
-        className="concept-nav-links"
-        aria-label="Main Navigation"
-        initial={isIntroActive ? { opacity: 0, y: -6 } : { opacity: 1, y: 0 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4, delay: isIntroActive ? 2.8 : 0 }}
-      >
-        <Link to="/" className={`nav-link-item ${isLandingRoute ? 'active' : ''}`}>Home</Link>
-        <a
-          href={isLandingRoute ? '#about' : '/#about'}
-          className="nav-link-item"
-          onClick={(e) => handleAnchorClick(e, 'about')}
-        >
-          About
-        </a>
-        <a
-          href={isLandingRoute ? '#team' : '/#team'}
-          className="nav-link-item"
-          onClick={(e) => handleAnchorClick(e, 'team')}
-        >
-          Team
-        </a>
-        <a
-          href={isLandingRoute ? '#contact' : '/#contact'}
-          className="nav-link-item"
-          onClick={(e) => handleAnchorClick(e, 'contact')}
-        >
-          Contact
-        </a>
-      </motion.nav>
+      <nav className="concept-nav-links" aria-label="Main Navigation">
+        <Link to="/" className={`nav-link-item ${isSearchRoute ? 'active' : ''}`}>
+          Search
+        </Link>
+      </nav>
     </header>
   );
 }

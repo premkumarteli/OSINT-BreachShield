@@ -91,11 +91,10 @@ describe('Adversarial Verification: Route Guards and Fallbacks', () => {
     }
   });
 
-  test('AppRouter mounts LandingPage at root route "/" with CTA to /search', () => {
-    sessionStorage.setItem('breachshield_intro_seen', 'true');
+  test('AppRouter mounts SearchPage directly at root route "/"', () => {
     render(<AppRouter />);
-    expect(screen.getByText(/Check whether your email or phone appears in known breaches/i)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Check my exposure/i })).toHaveAttribute('href', '/search');
+    expect(screen.getByText('OSINT SEARCH')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /generate-otp-button/i })).toBeInTheDocument();
   });
 });
 
