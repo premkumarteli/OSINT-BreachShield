@@ -1,3 +1,4 @@
+import threading
 import time
 from .feature_extractor import URLFeatureExtractor
 
@@ -41,28 +42,34 @@ class PhishingURLClassifier:
         self.hf_tokenizer = None
         self.hf_model = None
         self._loaded = False
+        self._load_lock = threading.Lock()
 
     def _ensure_loaded(self):
-        """Load the HuggingFace model on first use (not at import time)."""
+        """Load the HuggingFace model thread-safely on first use."""
         if self._loaded:
             return
-        self._loaded = True
-        if not _check_transformers():
-            print("[PhishingURLClassifier] transformers not installed — classifier disabled")
-            return
-        try:
-            from transformers import AutoTokenizer, AutoModelForSequenceClassification
+        with self._load_lock:
+            if self._loaded:
+                return
+            if not _check_transformers():
+                self._loaded = True
+                print("[PhishingURLClassifier] transformers not installed — classifier disabled")
+                return
             try:
-                self.hf_tokenizer = AutoTokenizer.from_pretrained(self.model_repo, revision="main", local_files_only=True)  # nosec B615
-                self.hf_model = AutoModelForSequenceClassification.from_pretrained(self.model_repo, revision="main", local_files_only=True)  # nosec B615
-            except Exception:
-                self.hf_tokenizer = AutoTokenizer.from_pretrained(self.model_repo, revision="main")  # nosec B615
-                self.hf_model = AutoModelForSequenceClassification.from_pretrained(self.model_repo, revision="main")  # nosec B615
-            self.hf_model.eval()
-        except Exception as e:
-            self.hf_tokenizer = None
-            self.hf_model = None
-            print(f"[PhishingURLClassifier Warning] Failed to load model {self.model_repo}: {e}")
+                from transformers import AutoTokenizer, AutoModelForSequenceClassification
+                try:
+                    self.hf_tokenizer = AutoTokenizer.from_pretrained(self.model_repo, revision="main", local_files_only=True)  # nosec B615
+                    self.hf_model = AutoModelForSequenceClassification.from_pretrained(self.model_repo, revision="main", local_files_only=True)  # nosec B615
+                except Exception:
+                    self.hf_tokenizer = AutoTokenizer.from_pretrained(self.model_repo, revision="main")  # nosec B615
+                    self.hf_model = AutoModelForSequenceClassification.from_pretrained(self.model_repo, revision="main")  # nosec B615
+                self.hf_model.eval()
+            except Exception as e:
+                self.hf_tokenizer = None
+                self.hf_model = None
+                print(f"[PhishingURLClassifier Warning] Failed to load model {self.model_repo}: {e}")
+            finally:
+                self._loaded = True
 
     def analyze_url(self, url: str) -> dict:
         """Classify a single URL using CrabInHoney/urlbert-tiny-v4-phishing-classifier."""

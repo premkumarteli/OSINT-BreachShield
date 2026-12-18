@@ -53,62 +53,98 @@ function deployViaHardhat() {
 }
 
 /**
+ * Deploy AnchorRegistry directly from compiled Hardhat artifact JSON (fast path ~100ms),
+ * falling back to Hardhat CLI only if the compiled artifact is missing.
+ */
+async function deployFastOrHardhat(provider) {
+  const artifactPath = path.join(
+    __dirname, '..', '..', 'contracts', 'artifacts', 'contracts', 'AnchorRegistry.sol', 'AnchorRegistry.json'
+  );
+  const isLocal = /localhost|127\.0\.0\.1/i.test(RPC_URL);
+  const deployerKey = process.env.ANCHOR_PRIVATE_KEY
+    || (isLocal ? '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80' : null);
+
+  if (deployerKey && fs.existsSync(artifactPath)) {
+    try {
+      const artifact = JSON.parse(fs.readFileSync(artifactPath, 'utf8'));
+      const wallet = new ethers.Wallet(deployerKey, provider);
+      const factory = new ethers.ContractFactory(artifact.abi, artifact.bytecode, wallet);
+      console.log('[AUTO-DEPLOY] Fast-deploying AnchorRegistry from compiled artifact...');
+      const contract = await factory.deploy();
+      await contract.waitForDeployment();
+      return await contract.getAddress();
+    } catch (fastErr) {
+      console.warn('[AUTO-DEPLOY] Fast artifact deploy failed, falling back to Hardhat CLI:', fastErr.message);
+    }
+  }
+
+  return deployViaHardhat();
+}
+
+/**
  * Ensure the AnchorRegistry contract is deployed and reachable.
  * - If RPC is unreachable: skip (returns null, backend runs without blockchain)
  * - If contract exists at configured address: return it
  * - If contract missing or address empty: deploy, update env, return address
  *
- * @returns {{ provider, wallet, contract, address } | null}
+ * @returns {{ address: string } | null}
  */
 async function ensureContractDeployed() {
-  const provider = new ethers.JsonRpcProvider(RPC_URL);
+  const provider = new ethers.JsonRpcProvider(RPC_URL, undefined, { staticNetwork: true });
 
-  // Step 1: Check if local chain is reachable
   try {
-    await provider.getBlockNumber();
-  } catch {
-    console.log('[AUTO-DEPLOY] Local chain not reachable at', RPC_URL, '— skipping blockchain setup');
-    return null;
-  }
-
-  const configuredAddress = process.env.ANCHOR_REGISTRY_ADDRESS;
-
-  // Step 2: Check if existing contract is valid
-  if (configuredAddress) {
-    const exists = await contractExists(provider, configuredAddress);
-    if (exists) {
-      console.log('[AUTO-DEPLOY] Contract exists at', configuredAddress);
-      return { address: configuredAddress };
+    // Step 1: Check if local chain is reachable
+    try {
+      await Promise.race([
+        provider.getBlockNumber(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('RPC timeout')), 2000))
+      ]);
+    } catch {
+      console.log('[AUTO-DEPLOY] Local chain not reachable at', RPC_URL, '— skipping blockchain setup');
+      return null;
     }
-    console.log('[AUTO-DEPLOY] Contract at', configuredAddress, 'not found on chain (chain was reset)');
-  }
 
-  // Step 3: Deploy
-  console.log('[AUTO-DEPLOY] Deploying fresh AnchorRegistry...');
-  const newAddress = deployViaHardhat();
-  process.env.ANCHOR_REGISTRY_ADDRESS = newAddress;
-  console.log('[AUTO-DEPLOY] Deployed to', newAddress);
+    const configuredAddress = process.env.ANCHOR_REGISTRY_ADDRESS;
 
-  // Persist address to .env so standalone scripts (test_anchor.js) can find it
-  const envPath = path.join(__dirname, '..', '..', '.env');
-  try {
-    let envContent = fs.readFileSync(envPath, 'utf8');
-    if (envContent.includes('ANCHOR_REGISTRY_ADDRESS=')) {
-      envContent = envContent.replace(
-        /ANCHOR_REGISTRY_ADDRESS=.*/g,
-        'ANCHOR_REGISTRY_ADDRESS=' + newAddress
-      );
-    } else {
-      envContent += '\nANCHOR_REGISTRY_ADDRESS=' + newAddress + '\n';
+    // Step 2: Check if existing contract is valid
+    if (configuredAddress) {
+      const exists = await contractExists(provider, configuredAddress);
+      if (exists) {
+        console.log('[AUTO-DEPLOY] Contract exists at', configuredAddress);
+        return { address: configuredAddress };
+      }
+      console.log('[AUTO-DEPLOY] Contract at', configuredAddress, 'not found on chain (chain was reset)');
     }
-    fs.writeFileSync(envPath, envContent, 'utf8');
-    console.log('[AUTO-DEPLOY] Persisted ANCHOR_REGISTRY_ADDRESS to .env');
-  } catch (err) {
-    console.warn('[AUTO-DEPLOY] Could not persist address to .env:', err.message);
-    console.log('[AUTO-DEPLOY] Manual: set ANCHOR_REGISTRY_ADDRESS=' + newAddress);
-  }
 
-  return { address: newAddress };
+    // Step 3: Deploy
+    console.log('[AUTO-DEPLOY] Deploying fresh AnchorRegistry...');
+    const newAddress = await deployFastOrHardhat(provider);
+    process.env.ANCHOR_REGISTRY_ADDRESS = newAddress;
+    console.log('[AUTO-DEPLOY] Deployed to', newAddress);
+
+    // Persist address to .env so standalone scripts can find it
+    const envPath = path.join(__dirname, '..', '..', '.env');
+    try {
+      let envContent = fs.readFileSync(envPath, 'utf8');
+      if (envContent.includes('ANCHOR_REGISTRY_ADDRESS=')) {
+        envContent = envContent.replace(
+          /ANCHOR_REGISTRY_ADDRESS=.*/g,
+          'ANCHOR_REGISTRY_ADDRESS=' + newAddress
+        );
+      } else {
+        envContent += '\nANCHOR_REGISTRY_ADDRESS=' + newAddress + '\n';
+      }
+      fs.writeFileSync(envPath, envContent, 'utf8');
+      console.log('[AUTO-DEPLOY] Persisted ANCHOR_REGISTRY_ADDRESS to .env');
+    } catch (err) {
+      console.warn('[AUTO-DEPLOY] Could not persist address to .env:', err.message);
+      console.log('[AUTO-DEPLOY] Manual: set ANCHOR_REGISTRY_ADDRESS=' + newAddress);
+    }
+
+    return { address: newAddress };
+  } finally {
+    try { provider.destroy(); } catch (_) {}
+  }
 }
 
 module.exports = { ensureContractDeployed };

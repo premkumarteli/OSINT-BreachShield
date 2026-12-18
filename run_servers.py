@@ -13,8 +13,9 @@ import os
 import sys
 import time
 import signal
+import http.client
 import socket
-import urllib.request
+import urllib.parse
 import webbrowser
 import subprocess
 import threading
@@ -89,6 +90,8 @@ def find_node():
     return 'node'
 
 def kill_port(port):
+    if not is_port_open('127.0.0.1', port, timeout=0.25):
+        return
     if sys.platform == 'win32':
         try:
             cmd = f'powershell -NoProfile -Command "Get-Process -Id (Get-NetTCPConnection -LocalPort {port} -ErrorAction SilentlyContinue).OwningProcess -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue"'
@@ -114,18 +117,31 @@ def stream_log(process, prefix, color):
     except Exception:
         pass
 
-def wait_for_service(url, name, max_retries=30, delay=1.0):
+def wait_for_service(url, name, timeout_sec=45.0, delay=0.25):
     print(f"{YELLOW}[LAUNCHER] Waiting for {name} ({url})...{RESET}")
-    for _ in range(max_retries):
+    parsed = urllib.parse.urlparse(url)
+    host = parsed.hostname or '127.0.0.1'
+    port = parsed.port or (443 if parsed.scheme == 'https' else 80)
+    path = parsed.path or '/'
+    deadline = time.monotonic() + timeout_sec
+    while time.monotonic() < deadline:
+        conn = None
         try:
-            req = urllib.request.Request(url, headers={'User-Agent': 'HealthCheck/1.0'})
-            with urllib.request.urlopen(req, timeout=2.0) as resp:
-                if resp.status in (200, 204):
-                    print(f"{GREEN}[LAUNCHER] [OK] {name} is READY!{RESET}")
-                    return True
+            conn = http.client.HTTPConnection(host, port, timeout=1.0)
+            conn.request('GET', path, headers={'User-Agent': 'HealthCheck/1.0'})
+            resp = conn.getresponse()
+            if resp.status in (200, 204):
+                print(f"{GREEN}[LAUNCHER] [OK] {name} is READY!{RESET}")
+                return True
         except Exception:
             time.sleep(delay)
-    print(f"{YELLOW}[LAUNCHER] [WARN] {name} did not respond within timeout, continuing...{RESET}")
+        finally:
+            if conn:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+    print(f"{YELLOW}[LAUNCHER] [WARN] {name} did not respond within {int(timeout_sec)}s, continuing...{RESET}")
     return False
 
 def shutdown(signum=None, frame=None):
@@ -144,6 +160,7 @@ def shutdown(signum=None, frame=None):
     sys.exit(0)
 
 def main():
+    launch_t0 = time.monotonic()
     print_banner()
 
     # Register exit handlers
@@ -179,17 +196,24 @@ def main():
             )
             processes.append((p_bc, "Hardhat (8545)"))
             threading.Thread(target=stream_log, args=(p_bc, "Hardhat", YELLOW), daemon=True).start()
-            for _ in range(15):
-                if is_port_open('127.0.0.1', 8545):
+            for _ in range(40):
+                if is_port_open('127.0.0.1', 8545, timeout=0.25):
                     print(f"{GREEN}[LAUNCHER] [OK] Local Hardhat Blockchain is READY on http://127.0.0.1:8545!{RESET}")
                     break
-                time.sleep(1.0)
+                time.sleep(0.25)
     else:
         print(f"{CYAN}[INFO] Local Blockchain is OFF (using in-memory SHA-256 audit ledger).{RESET}")
 
-    # 1. Start Python FastAPI Live Threat Feed Service (Port 8001)
+    # Clean only occupied app ports before parallel launch
     if start_telegram:
         kill_port(8001)
+    kill_port(5000)
+    kill_port(3000)
+
+    readiness_threads = []
+
+    # 1. Start Python FastAPI Live Threat Feed Service (Port 8001)
+    if start_telegram:
         fastapi_cmd = [python_bin, "-m", "uvicorn", "osint_service:app", "--host", "127.0.0.1", "--port", "8001"]
         print(f"{MAGENTA}[1/3] Starting Python Live Threat Feed Scraper on port 8001...{RESET}")
         p_fastapi = subprocess.Popen(
@@ -202,12 +226,13 @@ def main():
         )
         processes.append((p_fastapi, "FastAPI (8001)"))
         threading.Thread(target=stream_log, args=(p_fastapi, "FastAPI", MAGENTA), daemon=True).start()
-        wait_for_service("http://127.0.0.1:8001/health", "FastAPI (8001)", max_retries=35)
+        t_fa = threading.Thread(target=wait_for_service, args=("http://127.0.0.1:8001/health", "FastAPI (8001)", 45.0, 0.3), daemon=True)
+        t_fa.start()
+        readiness_threads.append(t_fa)
     else:
         print(f"{CYAN}[INFO] Live Scraper is OFF (using Local k-Anonymity & 1,027-Breach Store).{RESET}")
 
-    # 2. Start Node.js Express Backend (Port 5000)
-    kill_port(5000)
+    # 2. Start Node.js Express Backend (Port 5000) in parallel
     node_cmd = [node_bin, "index.js"]
     print(f"{CYAN}[2/3] Starting Node.js Express Backend on port 5000...{RESET}")
     p_node = subprocess.Popen(
@@ -220,12 +245,11 @@ def main():
     )
     processes.append((p_node, "Node.js (5000)"))
     threading.Thread(target=stream_log, args=(p_node, "NodeJS ", CYAN), daemon=True).start()
+    t_node = threading.Thread(target=wait_for_service, args=("http://127.0.0.1:5000/health", "Node.js (5000)", 45.0, 0.3), daemon=True)
+    t_node.start()
+    readiness_threads.append(t_node)
 
-    # Wait for Node.js backend to become healthy
-    wait_for_service("http://localhost:5000/health", "Node.js (5000)", max_retries=25)
-
-    # 3. Start React Frontend (Port 3000)
-    kill_port(3000)
+    # 3. Start React Frontend (Port 3000) in parallel
     frontend_env = os.environ.copy()
     frontend_env["PORT"] = "3000"
     frontend_env["BROWSER"] = "none"  # Prevent double browser tab
@@ -242,12 +266,16 @@ def main():
     )
     processes.append((p_react, "React (3000)"))
     threading.Thread(target=stream_log, args=(p_react, "React  ", GREEN), daemon=True).start()
+    t_react = threading.Thread(target=wait_for_service, args=("http://127.0.0.1:3000", "React Frontend (3000)", 60.0, 0.3), daemon=True)
+    t_react.start()
+    readiness_threads.append(t_react)
 
-    # Wait for React frontend
-    wait_for_service("http://localhost:3000", "React Frontend (3000)", max_retries=45)
+    for t in readiness_threads:
+        t.join()
 
     # Open Browser once everything is verified running
-    print(f"\n{GREEN}{BOLD}>>> All systems operational! Opening http://localhost:3000 in browser...{RESET}\n")
+    elapsed_boot = time.monotonic() - launch_t0
+    print(f"\n{GREEN}{BOLD}>>> All systems operational in {elapsed_boot:.1f}s! Opening http://localhost:3000 in browser...{RESET}\n")
     try:
         webbrowser.open("http://localhost:3000")
     except Exception:

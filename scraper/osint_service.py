@@ -261,33 +261,39 @@ def add_seen(text: str):
 def public_pagination():
     return {'current': pagination_state.get('current'), 'total': pagination_state.get('total')}
 
-# We'll run the Telethon client in a background task
+# We'll initialize Telegram and AI models in non-blocking background tasks
+# so Uvicorn binds :8001 and serves /health immediately.
 @app.on_event('startup')
 async def startup_event():
-    if TELEGRAM_AVAILABLE and client is not None:
-        try:
-            if not client.is_connected():
-                await client.connect()
-            if not await client.is_user_authorized():
-                print("[Telethon Notice] Telegram session is not authorized. Server running in non-interactive mode. (Run 'python scraper/login_telegram.py' if interactive login is needed).")
-            else:
-                print("[Telethon OK] Telegram client connected & authorized successfully.")
-        except Exception as exc:
-            print(f"[Telethon Startup Warning] Telegram connection error: {exc}")
+    async def _init_telegram():
+        if TELEGRAM_AVAILABLE and client is not None:
+            async with tg_lock:
+                try:
+                    if not client.is_connected():
+                        await client.connect()
+                    if not await client.is_user_authorized():
+                        print("[Telethon Notice] Telegram session is not authorized. Server running in non-interactive mode. (Run 'python scraper/login_telegram.py' if interactive login is needed).", flush=True)
+                    else:
+                        print("[Telethon OK] Telegram client connected & authorized successfully.", flush=True)
+                except Exception as exc:
+                    print(f"[Telethon Startup Warning] Telegram connection error: {exc}", flush=True)
 
-    # Pre-warm all active ML/AI model pipelines so first user search has low latency
-    if AI_MODULE_ACTIVE:
-        try:
-            await asyncio.to_thread(
-                ai_analyzer.analyze_threat_payload,
-                "Leaked password=123 http://example-login-check.invalid",
-                "warmup@example.com",
-                ["Email addresses", "Passwords"],
-                1,
-            )
-            print("[AI Module] Model pipelines warmed up and ready.", flush=True)
-        except Exception as warm_err:
-            print(f"[AI Module Warmup Notice] {warm_err}", flush=True)
+    async def _warmup_ai():
+        if AI_MODULE_ACTIVE:
+            try:
+                await asyncio.to_thread(
+                    ai_analyzer.analyze_threat_payload,
+                    "Leaked password=123 http://example-login-check.invalid",
+                    "warmup@example.com",
+                    ["Email addresses", "Passwords"],
+                    1,
+                )
+                print("[AI Module] Model pipelines warmed up and ready.", flush=True)
+            except Exception as warm_err:
+                print(f"[AI Module Warmup Notice] {warm_err}", flush=True)
+
+    asyncio.create_task(_init_telegram())
+    asyncio.create_task(_warmup_ai())
 
 
     # background keepalive to keep Telethon session fresh

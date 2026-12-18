@@ -135,9 +135,8 @@ async function startServer(port = PORT) {
   if (process.env.NODE_ENV !== 'test') {
     try {
       await ensureContractDeployed();
-      await recoverPendingBatches();
     } catch (err) {
-      console.error('[STARTUP] Blockchain contract/recovery warning:', err.message || err);
+      console.error('[STARTUP] Blockchain contract setup warning:', err.message || err);
       if (process.env.NODE_ENV === 'production') {
         throw err;
       }
@@ -150,6 +149,11 @@ async function startServer(port = PORT) {
       console.log(`Gateway WebSocket relay active at ws://0.0.0.0:${port}/ws/gateway`);
       console.log('Auto-ingest stores breach metadata only; raw threat data is never persisted to disk.');
       console.log('CORS allowed origins:', ALLOWED_ORIGINS.length ? ALLOWED_ORIGINS.join(', ') : '(localhost:3000 default)');
+      if (process.env.NODE_ENV !== 'test') {
+        recoverPendingBatches().catch((err) => {
+          console.error('[STARTUP] Blockchain batch recovery warning:', err.message || err);
+        });
+      }
       resolve(server);
     });
   });

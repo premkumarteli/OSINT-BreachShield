@@ -9,6 +9,7 @@ Uses the exact 165-feature schema from `data/processed/xgboost_metadata.json`:
 import json
 import math
 import re
+import threading
 import time
 from pathlib import Path
 
@@ -68,33 +69,32 @@ class BreachSeverityXGBoost:
         self._features = []
         self._val_accuracy = 0.8636
         self._loaded = False
+        self._load_lock = threading.Lock()
 
     def _ensure_loaded(self):
         if self._loaded:
             return
-        self._loaded = True
-        try:
-            import numpy as np
-            import xgboost as xgb
-            self._np = np
-            self._xgb = xgb
-        except ImportError:
-            return
+        with self._load_lock:
+            if self._loaded:
+                return
+            try:
+                import numpy as np
+                import xgboost as xgb
+                self._np = np
+                self._xgb = xgb
+                if self._model_path.exists() and self._meta_path.exists():
+                    with open(self._meta_path, "r", encoding="utf-8") as f:
+                        meta = json.load(f)
+                    self._features = meta.get("features", [])
+                    self._val_accuracy = float(meta.get("val_accuracy", 0.8636))
 
-        if not self._model_path.exists() or not self._meta_path.exists():
-            return
-
-        try:
-            with open(self._meta_path, "r", encoding="utf-8") as f:
-                meta = json.load(f)
-            self._features = meta.get("features", [])
-            self._val_accuracy = float(meta.get("val_accuracy", 0.8636))
-
-            booster = self._xgb.Booster()
-            booster.load_model(str(self._model_path))
-            self._booster = booster
-        except Exception:
-            self._booster = None
+                    booster = self._xgb.Booster()
+                    booster.load_model(str(self._model_path))
+                    self._booster = booster
+            except Exception:
+                self._booster = None
+            finally:
+                self._loaded = True
 
     def _extract_feature_vector(
         self,

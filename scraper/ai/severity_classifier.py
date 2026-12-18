@@ -14,6 +14,7 @@ are reported alongside predictions so consumers can weigh confidence.
 import json
 import math
 import re
+import threading
 import time
 import warnings
 from pathlib import Path
@@ -61,6 +62,7 @@ class SeverityClassifier:
         self._max_seq_len = None
         self._models = None
         self._loaded = False
+        self._load_lock = threading.Lock()
         self._device = None
         self._text_features_path = self._pa_path() / "data" / "processed" / "text_features.json"
         self._checkpoint_dir = self._pa_path() / "data" / "processed"
@@ -96,9 +98,12 @@ class SeverityClassifier:
         return self._models is not None
 
     def _ensure_loaded(self):
-        if not self._loaded:
-            self._loaded = True
-            self._load()
+        if self._loaded:
+            return
+        with self._load_lock:
+            if not self._loaded:
+                self._load()
+                self._loaded = True
 
     def _load(self):
         if self._models is not None:
