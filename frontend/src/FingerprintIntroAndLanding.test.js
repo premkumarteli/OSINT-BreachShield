@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import LandingPage, { DEFAULT_TEAM, DEFAULT_CONTACT } from './pages/LandingPage';
 import IntroLogoAnimation from './components/IntroLogoAnimation';
@@ -213,5 +213,58 @@ describe('BreachShield Fingerprint Intro, Grid Removal, and Landing Page Verific
     expect(textContent).not.toMatch(/100% anonymous/i);
     expect(textContent).not.toMatch(/every dark-web source/i);
     expect(textContent).not.toMatch(/guaranteed privacy/i);
+  });
+
+  // -------------------------------------------------------------------------
+  // 10. Intro Video Removed, Bespoke HUD Vector Active & Background Video Preserved
+  // -------------------------------------------------------------------------
+  test('(10) Intro removes animation video while LandingPage preserves bg1.mp4 strictly as background', () => {
+    const { container } = render(
+      <MemoryRouter>
+        <LandingPage />
+      </MemoryRouter>
+    );
+
+    expect(container.querySelector('.intro-video-wrapper')).not.toBeInTheDocument();
+    expect(container.querySelector('.intro-video-element')).not.toBeInTheDocument();
+    expect(container.querySelector('.intro-watermark-mask')).not.toBeInTheDocument();
+    expect(container.querySelector('.intro-hud-reticle')).toBeInTheDocument();
+
+    const bgVideo = container.querySelector('video.concept-bg-video');
+    expect(bgVideo).toBeInTheDocument();
+    expect(bgVideo).toHaveAttribute('src', '/bg1.mp4');
+  });
+
+  // -------------------------------------------------------------------------
+  // 11. Interactive Landing Page Sandbox, Pipeline & Scenario Switcher
+  // -------------------------------------------------------------------------
+  test('(11) Interactive k-anonymity sandbox, pipeline inspector, and scenario tabs update live state', async () => {
+    sessionStorage.setItem('breachshield_intro_seen', 'true');
+    const { container } = render(
+      <MemoryRouter>
+        <LandingPage />
+      </MemoryRouter>
+    );
+
+    const sandboxInput = screen.getByLabelText(/Simulate how BreachShield partitions an identifier/i);
+    const initialPrefix = container.querySelector('.telemetry-prefix-code').textContent;
+    fireEvent.change(sandboxInput, { target: { value: 'security.audit@example.com' } });
+    const updatedPrefix = container.querySelector('.telemetry-prefix-code').textContent;
+    expect(updatedPrefix).toHaveLength(5);
+    expect(updatedPrefix).not.toBe(initialPrefix);
+
+    // Pipeline stage switch
+    const stageTwoBtn = screen.getByRole('button', { name: /02.*Verify Identity via OTP/i });
+    fireEvent.click(stageTwoBtn);
+    await waitFor(() => {
+      expect(screen.getByText(/STAGE 02 SPECIFICATION/i)).toBeInTheDocument();
+    });
+
+    // Scenario switcher
+    const scenarioBTab = screen.getByRole('tab', { name: /Multi-Vector Exposure/i });
+    fireEvent.click(scenarioBTab);
+    await waitFor(() => {
+      expect(screen.getByText(/High Risk \(Sample • 78 \/ 100\)/i)).toBeInTheDocument();
+    });
   });
 });

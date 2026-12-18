@@ -18,6 +18,14 @@ const BRAND_LETTERS = [
   { char: 'D', group: 'shield' },
 ];
 
+const PHASE_TELEMETRY = {
+  initial: '00 // INITIALIZING VECTOR ENGINE',
+  fingerprint: '01 // SYNTHESIZING IDENTITY MATRIX',
+  fragment: '02 // K-ANONYMITY SHIELD LOCK',
+  wordmark: '03 // ZERO-TRUST TERMINAL READY',
+  docking: '04 // ENGAGING INTERFACE'
+};
+
 const getSlowMoFactor = () => {
   if (process.env.NODE_ENV === 'production' || typeof window === 'undefined') {
     return 1;
@@ -117,14 +125,11 @@ export default function IntroLogoAnimation({ onComplete, onDockStart }) {
     } catch (_) {}
   }, []);
 
-  const videoRef = useRef(null);
   const isDockingRef = useRef(false);
-  const [isDocking, setIsDocking] = useState(false);
 
   const dockIntoNavbar = useCallback(async () => {
     if (isDockingRef.current || isSkippedRef.current) return;
     isDockingRef.current = true;
-    setIsDocking(true);
     setStep('docking');
     if (onDockStart) onDockStart();
 
@@ -158,24 +163,19 @@ export default function IntroLogoAnimation({ onComplete, onDockStart }) {
       scaleWord = navWordRect.width / introWordRect.width;
     }
 
-    const durationSec = 1.15 * slowFactor;
-    const smoothEase = [0.22, 1, 0.36, 1];
+    const durationSec = 0.85 * slowFactor;
+    const smoothEase = [0.16, 1, 0.3, 1];
 
     const animations = [
       animate(
         '.intro-overlay-bg',
         { opacity: [1, 0] },
-        { duration: durationSec, ease: smoothEase }
+        { duration: durationSec, ease: [0.22, 1, 0.36, 1] }
       ),
       animate(
-        '.intro-video-wrapper',
-        {
-          x: [0, deltaIconX],
-          y: [0, deltaIconY],
-          scale: [1, scaleIcon * 1.4],
-          opacity: [1, 1, 0.75, 0]
-        },
-        { duration: durationSec, ease: smoothEase }
+        '.intro-hud-reticle, .intro-phase-telemetry',
+        { opacity: 0, scale: 0.92 },
+        { duration: 0.3 * slowFactor, ease: 'easeOut' }
       )
     ];
 
@@ -190,7 +190,7 @@ export default function IntroLogoAnimation({ onComplete, onDockStart }) {
             originX: 0,
             originY: 0
           },
-          { duration: 0.85 * slowFactor, ease: [0.16, 1, 0.3, 1] }
+          { duration: durationSec, ease: smoothEase }
         ),
         animate(
           '.intro-dock-wordmark',
@@ -201,7 +201,7 @@ export default function IntroLogoAnimation({ onComplete, onDockStart }) {
             originX: 0,
             originY: 0
           },
-          { duration: 0.85 * slowFactor, ease: [0.16, 1, 0.3, 1] }
+          { duration: durationSec, ease: smoothEase }
         )
       );
     }
@@ -219,51 +219,7 @@ export default function IntroLogoAnimation({ onComplete, onDockStart }) {
     onComplete();
   }, [animate, onComplete, onDockStart, restoreScroll, scope, slowFactor]);
 
-  // Video Autoplay & DOM property setup for React 19 & Chrome
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-
-    video.muted = true;
-    video.defaultMuted = true;
-    video.playsInline = true;
-
-    const playVideo = () => {
-      const p = video.play();
-      if (p !== undefined) {
-        p.catch((err) => {
-          console.warn('[IntroVideo] Autoplay blocked, will play on interaction:', err);
-        });
-      }
-    };
-
-    if (video.readyState >= 2) {
-      playVideo();
-    } else {
-      video.addEventListener('loadeddata', playVideo, { once: true });
-      video.addEventListener('canplay', playVideo, { once: true });
-    }
-
-    const onUserGesture = () => {
-      if (video && video.paused) {
-        playVideo();
-      }
-    };
-
-    window.addEventListener('click', onUserGesture, { once: true });
-    window.addEventListener('keydown', onUserGesture, { once: true });
-    window.addEventListener('touchstart', onUserGesture, { once: true });
-
-    return () => {
-      video.removeEventListener('loadeddata', playVideo);
-      video.removeEventListener('canplay', playVideo);
-      window.removeEventListener('click', onUserGesture);
-      window.removeEventListener('keydown', onUserGesture);
-      window.removeEventListener('touchstart', onUserGesture);
-    };
-  }, []);
-
-  // Single Timeline Sequence driven by Framer Motion useAnimate
+  // Single Timeline Sequence driven by Framer Motion useAnimate (No Video)
   useEffect(() => {
     if (!isReady || shouldReduceMotion) return;
 
@@ -282,13 +238,27 @@ export default function IntroLogoAnimation({ onComplete, onDockStart }) {
         if (isSkippedRef.current || isCancelled) return;
         setStep('fingerprint');
 
-        // Phase A: Vector Ridge Construction
+        // Phase A: Vector Ridge Synthesis + Laser Scanner Sweep
         if (scope.current) {
-          const drawDurationMs = Math.round((FINGERPRINT_RIDGES.length * 0.08 + 0.5) * 1000 * slowFactor);
+          animate(
+            '.intro-hud-reticle',
+            { opacity: [0, 0.85], scale: [0.82, 1] },
+            { duration: 0.55 * slowFactor, ease: [0.16, 1, 0.3, 1] }
+          );
+
+          animate(
+            '.intro-scan-beam',
+            { opacity: [0, 0.9, 0.9, 0], y: [-58, 58] },
+            { duration: 1.45 * slowFactor, ease: 'easeInOut' }
+          );
+
+          const drawDurationMs = Math.round(
+            (process.env.NODE_ENV === 'test' ? 150 : 1450) * slowFactor
+          );
           await new Promise((resolve) => setTimeout(resolve, drawDurationMs));
         }
 
-        // Phase B: Fragmentation
+        // Phase B: Controlled Quantum Fragmentation & Reticle Lock
         if (isSkippedRef.current || isCancelled) return;
         setStep('fragment');
 
@@ -297,44 +267,60 @@ export default function IntroLogoAnimation({ onComplete, onDockStart }) {
             animate(
               '.intro-ridge-wave-0, .intro-ridge-wave-1',
               { opacity: [1, 0.95] },
-              { duration: 0.45 * slowFactor, ease: 'easeOut' }
+              { duration: 0.35 * slowFactor, ease: 'easeOut' }
             ),
             animate(
               '.intro-ridge-wave-3',
               { opacity: [1, 0.45] },
-              { duration: 0.40 * slowFactor, ease: 'easeOut' }
+              { duration: 0.3 * slowFactor, ease: 'easeOut' }
             ),
             animate(
               '.intro-fragment-path',
-              { opacity: [0, 0.95], scale: [0.85, 1] },
-              { duration: 0.45 * slowFactor, ease: [0.16, 1, 0.3, 1] }
+              { opacity: [0, 0.95], scale: [0.75, 1] },
+              { duration: 0.38 * slowFactor, ease: [0.16, 1, 0.3, 1] }
+            ),
+            animate(
+              '.intro-hud-reticle',
+              { scale: [1, 0.92], opacity: [0.85, 0.55] },
+              { duration: 0.38 * slowFactor, ease: 'easeOut' }
             )
           ]);
         }
 
-        // Phase C: Fragments Float & Solid Brand Mark
+        // Phase C: Fragments Converge & Solid Brand Mark with Specular Sheen
         if (isSkippedRef.current || isCancelled) return;
         if (scope.current) {
           await Promise.all([
             animate(
               '.intro-fragment-path',
-              { y: [0, -38], scale: [1, 0.35], opacity: [0.95, 0] },
-              { duration: 0.50 * slowFactor, ease: [0.25, 1, 0.5, 1] }
+              { y: [0, -34], scale: [1, 0.3], opacity: [0.95, 0] },
+              { duration: 0.42 * slowFactor, ease: [0.25, 1, 0.5, 1] }
             ),
             animate(
               '.intro-fingerprint-svg',
               { opacity: [1, 0] },
-              { duration: 0.50 * slowFactor, ease: 'easeInOut' }
+              { duration: 0.42 * slowFactor, ease: 'easeInOut' }
             ),
             animate(
               '.intro-logo-clip',
-              { opacity: [0, 1] },
-              { duration: 0.50 * slowFactor, ease: 'easeInOut' }
+              { opacity: [0, 1], scale: [0.92, 1] },
+              { duration: 0.45 * slowFactor, ease: [0.16, 1, 0.3, 1] }
+            ),
+            animate(
+              '.intro-bloom',
+              { opacity: [0, 0.65, 0.32], scale: [0.82, 1.15, 1] },
+              { duration: 0.55 * slowFactor, ease: 'easeOut' }
             )
           ]);
+
+          animate(
+            '.intro-sheen-sweep',
+            { x: [-220, 220], y: [-220, 220], opacity: [0, 0.95, 0] },
+            { duration: 0.62 * slowFactor, ease: [0.22, 1, 0.36, 1] }
+          );
         }
 
-        // Phase D: Wordmark Reveal
+        // Phase D: Wordmark Laser Reveal
         if (isSkippedRef.current || isCancelled) return;
         setStep('wordmark');
 
@@ -342,43 +328,29 @@ export default function IntroLogoAnimation({ onComplete, onDockStart }) {
           const wordmarkEl = scope.current.querySelector('.intro-dock-wordmark');
           if (wordmarkEl) wordmarkEl.style.visibility = 'visible';
 
-          animate(
-            '.intro-bloom',
-            { opacity: [0, 0.35] },
-            { duration: 0.35 * slowFactor, ease: 'easeOut' }
-          );
-
           await animate(
             '.intro-word-white',
             { clipPath: ['inset(-24px 100% -24px -24px)', 'inset(-24px -24px -24px -24px)'] },
-            { duration: 0.26 * slowFactor, ease: 'steps(6, end)' }
+            { duration: 0.28 * slowFactor, ease: [0.16, 1, 0.3, 1] }
           );
 
           if (!isSkippedRef.current && !isCancelled) {
             await animate(
               '.intro-word-blue',
               { clipPath: ['inset(-24px 100% -24px -24px)', 'inset(-24px -24px -24px -24px)'] },
-              { duration: 0.26 * slowFactor, ease: 'steps(6, end)' }
+              { duration: 0.28 * slowFactor, ease: [0.16, 1, 0.3, 1] }
             );
           }
+
+          if (process.env.NODE_ENV !== 'test' && !isSkippedRef.current && !isCancelled) {
+            await new Promise((resolve) => setTimeout(resolve, Math.round(450 * slowFactor)));
+          }
         }
 
-        // In test mode: execute docking immediately for test contract verification
-        if (process.env.NODE_ENV === 'test') {
-          if (!isSkippedRef.current && !isCancelled) {
-            await dockIntoNavbar();
-          }
-          return;
+        // Phase E: Dock smoothly into top-left Navbar slot
+        if (!isSkippedRef.current && !isCancelled) {
+          await dockIntoNavbar();
         }
-
-        // In real browser runtime: safety timer at 11s in case video onEnded doesn't fire
-        const fallbackTimer = setTimeout(() => {
-          if (!isSkippedRef.current && !isCancelled && !isDockingRef.current) {
-            dockIntoNavbar();
-          }
-        }, 11000 * slowFactor);
-
-        return () => clearTimeout(fallbackTimer);
       } catch (err) {
         restoreScroll();
         if (!isCancelled && !isSkippedRef.current) {
@@ -400,45 +372,60 @@ export default function IntroLogoAnimation({ onComplete, onDockStart }) {
     <div ref={scope} className="intro-container" data-testid="intro-container">
       {/* Decorative overlay root with aria-hidden="true" (no role="dialog", no aria-modal) */}
       <div className="intro-overlay" aria-hidden="true">
-        {/* Layer 1: Background (#000000 pitch-black void) */}
+        {/* Layer 1: Seamless Obsidian Void Background (no decorative grid) */}
         <div className="intro-overlay-bg" />
 
-        {/* Layer 1.5: High-Definition Zero-Gravity Logo Animation Video */}
-        <div className={`intro-video-wrapper ${isDocking ? 'is-docking' : ''}`}>
-          <video
-            ref={videoRef}
-            className="intro-video-element"
-            src="/logo_animation.mp4"
-            autoPlay
-            muted
-            playsInline
-            preload="auto"
-            onEnded={() => {
-              dockIntoNavbar();
-            }}
-            onTimeUpdate={(e) => {
-              if (e.target.currentTime >= 9.3 && !isDockingRef.current) {
-                dockIntoNavbar();
-              }
-            }}
-            onError={() => {
-              console.warn('[IntroVideo] Video playback error, docking');
-              dockIntoNavbar();
-            }}
-            aria-hidden="true"
-          />
-          <div className="intro-watermark-mask" aria-hidden="true" />
-        </div>
-
-        {/* Layer 2: Fixed Brand layer holding icon and wordmark */}
+        {/* Layer 2: Fixed Brand layer holding orbital reticle, icon, wordmark, and telemetry */}
         <div className="intro-brand-layer">
           {/* Logo Mark Container (140px square) */}
           <div className="intro-dock-icon" style={{ transformOrigin: 'top left' }}>
             {/* Ambient Radial Bloom behind the mark */}
             <div className="intro-bloom" />
 
+            {/* Orbital Precision HUD Reticle (SVG, pure composite rotation) */}
+            <svg
+              className="intro-hud-reticle"
+              viewBox="0 0 220 220"
+              width="210"
+              height="210"
+              aria-hidden="true"
+            >
+              <circle
+                cx="110"
+                cy="110"
+                r="100"
+                fill="none"
+                stroke="rgba(0, 240, 255, 0.28)"
+                strokeWidth="1.2"
+                strokeDasharray="12 10 4 10"
+                className="intro-reticle-ring-outer"
+              />
+              <circle
+                cx="110"
+                cy="110"
+                r="86"
+                fill="none"
+                stroke="rgba(56, 189, 248, 0.35)"
+                strokeWidth="1"
+                strokeDasharray="40 16 6 16"
+                className="intro-reticle-ring-inner"
+              />
+              {/* 4 Corner Calibration Brackets */}
+              <path
+                d="M 24 44 L 24 24 L 44 24 M 176 24 L 196 24 L 196 44 M 24 176 L 24 196 L 44 196 M 176 196 L 196 196 L 196 176"
+                fill="none"
+                stroke="#00F0FF"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                opacity="0.65"
+              />
+            </svg>
+
             {/* Unclipped glow wrapper */}
             <div className="intro-logo-glow-wrapper">
+              {/* Laser Scanner Sweep Line */}
+              <div className="intro-scan-beam" />
+
               {/* Sequential Vector Fingerprint Construction & Fragments */}
               <svg
                 className="intro-fingerprint-svg"
@@ -480,8 +467,8 @@ export default function IntroLogoAnimation({ onComplete, onDockStart }) {
                         strokeDasharray: ridge.length,
                         strokeDashoffset: ridge.length,
                         '--ridge-len': ridge.length,
-                        '--ridge-delay': `${idx * 0.08 * slowFactor}s`,
-                        '--ridge-dur': `${0.5 * slowFactor}s`,
+                        '--ridge-delay': `${idx * 0.045 * slowFactor}s`,
+                        '--ridge-dur': `${0.42 * slowFactor}s`,
                         opacity: 0
                       }}
                     />
@@ -521,7 +508,7 @@ export default function IntroLogoAnimation({ onComplete, onDockStart }) {
               </div>
             </div>
 
-            {/* Sheen container masked strictly to logo alpha for test assertion parity */}
+            {/* Sheen container masked strictly to logo alpha for specular sweep */}
             {showSheen && (
               <div
                 className="intro-sheen-container"
@@ -584,6 +571,12 @@ export default function IntroLogoAnimation({ onComplete, onDockStart }) {
                 ))}
               </span>
             </span>
+          </div>
+
+          {/* Subtle Cyber Phase Telemetry Pill */}
+          <div className="intro-phase-telemetry">
+            <span className="intro-telemetry-dot" />
+            <span>{PHASE_TELEMETRY[step] || PHASE_TELEMETRY.initial}</span>
           </div>
         </div>
       </div>

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence, useScroll, useSpring, useReducedMotion } from 'framer-motion';
 import Navbar from '../components/Navbar';
 import IntroLogoAnimation from '../components/IntroLogoAnimation';
 import './search_concept.css';
@@ -93,32 +93,42 @@ function computeDeterministicSha256Preview(inputStr) {
   };
 }
 
+const CAPABILITY_TICKER_ITEMS = [
+  'SHA-256 K-ANONYMITY PARTITIONING',
+  'ZERO CLEARTEXT INDEXING',
+  '6-DIGIT OTP OWNERSHIP GATE',
+  '5-FACTOR HEURISTIC RISK ENGINE',
+  'XGBOOST 96.42% MACRO-F1 BENCHMARK',
+  'SHA-256 MERKLE-TREE AUDIT LEDGER',
+  'AUTOMATED PII MASKING & REDACTION'
+];
+
 const PIPELINE_STEPS = [
   {
     number: '01',
     tag: 'CLIENT-SIDE PARTITIONING',
-    title: 'Enter Identifier',
-    desc: 'Provide an email address or phone number to initiate an exposure inquiry across documented breach archives.',
-    protocol: 'SHA-256 + 5-Hex Prefix Extraction',
-    detail: 'Your identifier is normalized in browser memory and hashed into a 256-bit digest. Only the 5-character hex prefix (1 of 1,048,576 buckets) is used for candidate partition matching.',
+    title: 'Hash & Partition Identifier',
+    desc: 'Normalize an email or phone number in browser memory and extract only a 5-hex prefix before routing the inquiry.',
+    protocol: 'SHA-256 • 20-Bit Prefix Extraction',
+    detail: 'Your identifier is converted into a 256-bit digest client-side. Only the leading 5 hexadecimal characters (1 of 1,048,576 candidate buckets) leave the browser for partition matching.',
     payloadPreview: 'GET /api/v2/partition?prefix=6A09E&mode=k-anon'
   },
   {
     number: '02',
     tag: 'ZERO-TRUST OWNERSHIP GATE',
-    title: 'OTP Ownership Verification',
-    desc: 'Confirm ownership with a time-limited one-time password to ensure breach results are accessed only by authorized owners.',
-    protocol: '6-Digit Time-Bound OTP • 300s TTL',
-    detail: 'To prevent lateral reconnaissance or unauthorized third-party lookups, BreachShield dispatches a single-use 6-digit verification code with a 5-attempt threshold and 30-second resend cooldown.',
+    title: 'Verify Identity via OTP',
+    desc: 'Confirm legitimate ownership through a time-bound one-time password so third parties cannot enumerate your exposure.',
+    protocol: '6-Digit OTP • 300s TTL • 5-Attempt Cap',
+    detail: 'Public breach lookup tools are frequently abused for target reconnaissance. Enforcing a 5-minute time-limited OTP with a 30-second resend cooldown locks results to the verified owner.',
     payloadPreview: 'POST /api/auth/verify-otp { otp: "••••••", ttl: 300 }'
   },
   {
     number: '03',
-    tag: 'HEURISTIC CORRELATION & AUDIT',
-    title: 'Privacy-Aware Lookup & Remediation',
-    desc: 'Review heuristic exposure indicators, matched compromised records, and recommended remediation steps.',
-    protocol: '5-Factor Risk Engine + Merkle Root Log',
-    detail: 'Matched records are correlated across shared identity fields, scored via our weighted 5-factor formula and offline XGBoost benchmark taxonomy, and anchored to a tamper-evident SHA-256 Merkle tree.',
+    tag: 'CORRELATION & AUDIT PROOF',
+    title: 'Inspect Risk Score & Remediate',
+    desc: 'Correlate matched records across leak sources, review 5-factor risk attribution, and follow prioritized hardening actions.',
+    protocol: '5-Factor Risk Engine + Merkle Audit Root',
+    detail: 'Matched records are sanitized, scored via our weighted 5-factor heuristic formula alongside our offline XGBoost benchmark model, and anchored into a SHA-256 Merkle-tree audit log.',
     payloadPreview: 'AUDIT_LEAF: 0x9F86D081... -> MERKLE_ROOT_ANCHORED'
   }
 ];
@@ -126,9 +136,10 @@ const PIPELINE_STEPS = [
 const SAMPLE_SCENARIOS = [
   {
     id: 'corporate',
-    tabLabel: 'Scenario A • Corporate Spill',
+    tabLabel: 'Corporate Credential Spill',
     riskText: 'Medium Risk (Sample • 42 / 100)',
     riskScore: 42,
+    riskColor: '#f59e0b',
     riskBadgeClass: 'risk-medium',
     targetPreview: 'r•••@enterprise-demo.org',
     bucketId: '0x7F4A2',
@@ -144,17 +155,17 @@ const SAMPLE_SCENARIOS = [
       {
         title: 'ExampleCorp Cloud Platform (2023)',
         severity: 'MEDIUM',
-        compromised: 'Compromised Data: Email, Hashed Passwords, IP Address'
+        compromised: 'Exposed Fields: Email, Hashed Passwords, IP Address'
       },
       {
         title: 'FictionalApp Community Forum (2022)',
         severity: 'LOW',
-        compromised: 'Compromised Data: Username, Phone Number'
+        compromised: 'Exposed Fields: Username, Phone Number'
       },
       {
         title: 'DemoStore Digital Commerce (2021)',
         severity: 'LOW',
-        compromised: 'Compromised Data: Purchase History, Billing City'
+        compromised: 'Exposed Fields: Purchase History, Billing City'
       }
     ],
     actions: [
@@ -165,9 +176,10 @@ const SAMPLE_SCENARIOS = [
   },
   {
     id: 'highrisk',
-    tabLabel: 'Scenario B • Multi-Vector Exposure',
+    tabLabel: 'Multi-Vector Exposure',
     riskText: 'High Risk (Sample • 78 / 100)',
     riskScore: 78,
+    riskColor: '#f87171',
     riskBadgeClass: 'risk-high',
     targetPreview: 'a•••@fin-ops.sample.in',
     bucketId: '0x3C91D',
@@ -183,17 +195,17 @@ const SAMPLE_SCENARIOS = [
       {
         title: 'ApexFin Credential Combo Archive (2025)',
         severity: 'HIGH',
-        compromised: 'Compromised Data: Email, Password Hash, Session Token, Phone Indicator'
+        compromised: 'Exposed Fields: Email, Password Hash, Session Token, Phone Indicator'
       },
       {
         title: 'CloudSync Identity Directory Spill (2024)',
         severity: 'HIGH',
-        compromised: 'Compromised Data: Email, Organization Role, API Key Prefix'
+        compromised: 'Exposed Fields: Email, Organization Role, API Key Prefix'
       },
       {
         title: 'ExampleCorp Cloud Platform (2023)',
         severity: 'MEDIUM',
-        compromised: 'Compromised Data: Email, Hashed Passwords, IP Address'
+        compromised: 'Exposed Fields: Email, Hashed Passwords, IP Address'
       }
     ],
     actions: [
@@ -204,9 +216,10 @@ const SAMPLE_SCENARIOS = [
   },
   {
     id: 'clean',
-    tabLabel: 'Scenario C • Zero-Match Baseline',
+    tabLabel: 'Zero-Match Baseline',
     riskText: 'Low Risk (Sample • 04 / 100)',
     riskScore: 4,
+    riskColor: '#34d399',
     riskBadgeClass: 'risk-low',
     targetPreview: 'v•••@clean-domain.edu',
     bucketId: '0xE105B',
@@ -222,7 +235,7 @@ const SAMPLE_SCENARIOS = [
       {
         title: 'No Matched Breach Records Found (Verified 2026)',
         severity: 'CLEAN',
-        compromised: 'Compromised Data: Zero matched credentials across indexed k-anonymity partitions'
+        compromised: 'Exposed Fields: Zero matched credentials across indexed k-anonymity partitions'
       }
     ],
     actions: [
@@ -251,18 +264,45 @@ const ARCHITECTURE_FAQS = [
   }
 ];
 
+const HERO_METRICS = [
+  {
+    val: '16⁵ (1.04M)',
+    lbl: 'SHA-256 K-Anonymity Buckets',
+    sub: '5-hex prefix query partitioning'
+  },
+  {
+    val: '300s TTL',
+    lbl: 'Time-Bound OTP Gate',
+    sub: '5-attempt cap & 30s cooldown'
+  },
+  {
+    val: '96.42%',
+    lbl: 'XGBoost Macro-F1 Score',
+    sub: '4-tier offline risk benchmark'
+  },
+  {
+    val: 'SHA-256',
+    lbl: 'Merkle-Tree Audit Ledger',
+    sub: 'Tamper-evident state root proof'
+  }
+];
+
 const sectionMotionVariants = {
   hidden: { opacity: 0, y: 20 },
   visible: {
     opacity: 1,
     y: 0,
-    transition: { duration: 0.5, ease: 'easeOut' }
+    transition: { duration: 0.5, ease: [0.16, 1, 0.3, 1] }
   }
 };
+
+const GAUGE_RADIUS = 22;
+const GAUGE_CIRCUMFERENCE = 2 * Math.PI * GAUGE_RADIUS;
 
 export default function LandingPage({ team = DEFAULT_TEAM, contact = DEFAULT_CONTACT }) {
   const videoRef = useRef(null);
   const navigate = useNavigate();
+  const shouldReduceMotion = useReducedMotion();
 
   const [introActive, setIntroActive] = useState(() => {
     if (typeof window === 'undefined') return false;
@@ -283,16 +323,28 @@ export default function LandingPage({ team = DEFAULT_TEAM, contact = DEFAULT_CON
     return window.innerWidth >= 768;
   });
 
-  // Interactive states for enterprise landing page widgets
+  // Interactive landing page states
   const [sandboxInput, setSandboxInput] = useState('researcher@acharya.ac.in');
+  const [prefixCopied, setPrefixCopied] = useState(false);
   const [activeStepIdx, setActiveStepIdx] = useState(0);
+  const [autoCyclePipeline, setAutoCyclePipeline] = useState(true);
   const [activeScenarioIdx, setActiveScenarioIdx] = useState(0);
+  const [checkedActions, setCheckedActions] = useState({});
   const [openFaqIdx, setOpenFaqIdx] = useState(0);
+  const [cursorSpot, setCursorSpot] = useState({ x: '50%', y: '25%' });
+
+  const { scrollYProgress } = useScroll();
+  const scaleX = useSpring(scrollYProgress, {
+    stiffness: 260,
+    damping: 32,
+    restDelta: 0.001
+  });
 
   const hashPreview = computeDeterministicSha256Preview(sandboxInput);
   const currentScenario = SAMPLE_SCENARIOS[activeScenarioIdx] || SAMPLE_SCENARIOS[0];
+  const gaugeOffset = GAUGE_CIRCUMFERENCE * (1 - currentScenario.riskScore / 100);
 
-  // Handle viewport resize for video autoplay policy (< 768px does not autoplay)
+  // Handle viewport resize for background video autoplay policy (< 768px does not autoplay)
   useEffect(() => {
     const handleResize = () => {
       setCanAutoplayVideo(window.innerWidth >= 768);
@@ -311,7 +363,7 @@ export default function LandingPage({ team = DEFAULT_TEAM, contact = DEFAULT_CON
     }
   }, []);
 
-  // Pause video when document tab is hidden, resume if desktop
+  // Pause background video when document tab is hidden, resume if desktop
   useEffect(() => {
     const handleVisibilityChange = () => {
       if (!videoRef.current) return;
@@ -324,6 +376,15 @@ export default function LandingPage({ team = DEFAULT_TEAM, contact = DEFAULT_CON
     document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
   }, []);
+
+  // Auto-cycle pipeline stage highlight smoothly until user manually inspects a stage
+  useEffect(() => {
+    if (!autoCyclePipeline || shouldReduceMotion || process.env.NODE_ENV === 'test') return;
+    const interval = setInterval(() => {
+      setActiveStepIdx((prev) => (prev + 1) % PIPELINE_STEPS.length);
+    }, 4500);
+    return () => clearInterval(interval);
+  }, [autoCyclePipeline, shouldReduceMotion]);
 
   // Reset scroll to top on mount when intro is active, or scroll to hash if present
   useEffect(() => {
@@ -338,11 +399,11 @@ export default function LandingPage({ team = DEFAULT_TEAM, contact = DEFAULT_CON
       const el = document.getElementById(targetId);
       if (el) {
         setTimeout(() => {
-          el.scrollIntoView({ behavior: 'smooth' });
+          el.scrollIntoView({ behavior: shouldReduceMotion ? 'auto' : 'smooth' });
         }, 100);
       }
     }
-  }, [introActive]);
+  }, [introActive, shouldReduceMotion]);
 
   const handleIntroComplete = () => {
     try {
@@ -351,17 +412,51 @@ export default function LandingPage({ team = DEFAULT_TEAM, contact = DEFAULT_CON
     setIntroActive(false);
   };
 
+  const handleCopyPrefix = () => {
+    try {
+      if (navigator?.clipboard?.writeText) {
+        navigator.clipboard.writeText(hashPreview.prefix).catch(() => {});
+      }
+    } catch (_) {}
+    setPrefixCopied(true);
+    setTimeout(() => setPrefixCopied(false), 1600);
+  };
+
+  const handleSelectPipelineStage = (idx) => {
+    setAutoCyclePipeline(false);
+    setActiveStepIdx(idx);
+  };
+
+  const toggleSampleAction = (scenarioId, actionIdx) => {
+    const key = `${scenarioId}-${actionIdx}`;
+    setCheckedActions((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
   return (
     <>
-      {/* Intro Logo Animation (Runs once per session on root route) */}
+      {/* Bespoke HUD Vector Intro Animation (No intro video) */}
       {introActive && (
         <IntroLogoAnimation
           onComplete={handleIntroComplete}
         />
       )}
 
-      <div className="landing-page-wrapper">
-        {/* Background Video with metadata preload and visibility listener */}
+      <div
+        className="landing-page-wrapper"
+        onPointerMove={(e) => {
+          if (!shouldReduceMotion) {
+            setCursorSpot({ x: `${e.clientX}px`, y: `${e.clientY}px` });
+          }
+        }}
+      >
+        {/* Scroll Progress Hairline Indicator */}
+        <motion.div
+          className="landing-scroll-progress"
+          style={{ scaleX }}
+          aria-hidden="true"
+        />
+
+        {/* Background Video (Kept strictly as background visual layer) */}
         <video
           ref={videoRef}
           src={bgVideo1}
@@ -374,24 +469,29 @@ export default function LandingPage({ team = DEFAULT_TEAM, contact = DEFAULT_CON
           aria-hidden="true"
         />
 
-        {/* Atmospheric Depth Tint */}
-        <div className="concept-background" aria-hidden="true" />
+        {/* Atmospheric Depth Tint + Cursor-Following Subtle Spotlight */}
+        <div className="concept-background landing-bg-scrim" aria-hidden="true" />
+        <div
+          className="landing-cursor-spotlight"
+          style={{ '--spot-x': cursorSpot.x, '--spot-y': cursorSpot.y }}
+          aria-hidden="true"
+        />
 
         {/* Sticky Shared Navbar */}
         <Navbar isIntroActive={introActive} />
 
         {/* ================================================================
-            HERO SECTION: Asymmetric Enterprise Split + Live K-Anonymity Demo
+            HERO SECTION: Command-Center Split + Live K-Anonymity Simulator
             ================================================================ */}
         <main className="landing-hero-container">
           <div className="landing-hero-grid">
-            {/* Left Column: Core Value Proposition & CTAs */}
+            {/* Left Column: Value Proposition & Action Bar */}
             <div className="landing-hero-content">
               <motion.div
                 className="landing-hero-badge"
                 initial={{ opacity: 0, y: -8 }}
                 animate={{ opacity: introActive ? 0 : 1, y: introActive ? -8 : 0 }}
-                transition={{ duration: 0.5, ease: 'easeOut' }}
+                transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
               >
                 <span className="landing-badge-pulse" />
                 <span>OSINT BREACH INTELLIGENCE & DARK WEB PROTECTION</span>
@@ -401,7 +501,7 @@ export default function LandingPage({ team = DEFAULT_TEAM, contact = DEFAULT_CON
                 className="landing-headline"
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: introActive ? 0 : 1, y: introActive ? 16 : 0 }}
-                transition={{ duration: 0.6, ease: 'easeOut' }}
+                transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
               >
                 Check whether your email or phone appears in known breaches.
               </motion.h1>
@@ -410,26 +510,35 @@ export default function LandingPage({ team = DEFAULT_TEAM, contact = DEFAULT_CON
                 className="landing-subheadline"
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: introActive ? 0 : 1, y: introActive ? 16 : 0 }}
-                transition={{ duration: 0.6, delay: introActive ? 0 : 0.08, ease: 'easeOut' }}
+                transition={{ duration: 0.55, delay: introActive ? 0 : 0.08, ease: [0.16, 1, 0.3, 1] }}
               >
-                Privacy-preserving exposure lookup across documented breach datasets with OTP-based verification and cryptographic k-anonymity partitioning.
+                Detect exposed credentials, correlated leak vectors, and dark-web threat indicators in seconds—protected by client-side k-anonymity partitioning and owner-verified 6-digit OTP gating.
               </motion.p>
 
               <motion.div
                 className="landing-hero-actions"
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: introActive ? 0 : 1, y: introActive ? 16 : 0 }}
-                transition={{ duration: 0.6, delay: introActive ? 0 : 0.15, ease: 'easeOut' }}
+                transition={{ duration: 0.55, delay: introActive ? 0 : 0.14, ease: [0.16, 1, 0.3, 1] }}
               >
                 <Link
                   to="/search"
                   className="landing-cta-btn"
                   aria-label="Check my exposure"
                 >
-                  Check my exposure →
+                  <span>Check my exposure</span>
+                  <span className="cta-arrow-shift" aria-hidden="true">→</span>
                 </Link>
-                <button
+                <a
+                  href="#project-details"
+                  className="landing-cta-btn landing-secondary-btn"
+                >
+                  Explore Architecture
+                </a>
+                <motion.button
                   type="button"
+                  whileHover={shouldReduceMotion ? undefined : { scale: 1.02 }}
+                  whileTap={shouldReduceMotion ? undefined : { scale: 0.98 }}
                   onClick={() => {
                     try {
                       sessionStorage.removeItem('breachshield_intro_seen');
@@ -440,32 +549,37 @@ export default function LandingPage({ team = DEFAULT_TEAM, contact = DEFAULT_CON
                   aria-label="Replay Intro Animation"
                 >
                   Replay Intro ↺
-                </button>
+                </motion.button>
               </motion.div>
 
-              {/* Trust & Architecture Pill Strip */}
-              <div className="hero-trust-strip">
+              {/* Security Posture Signal Strip */}
+              <motion.div
+                className="hero-trust-strip"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: introActive ? 0 : 1 }}
+                transition={{ duration: 0.55, delay: introActive ? 0 : 0.2 }}
+              >
                 <div className="hero-trust-item">
                   <span className="hero-trust-dot" />
                   <span>Zero Cleartext Indexing</span>
                 </div>
                 <div className="hero-trust-item">
                   <span className="hero-trust-dot" />
-                  <span>6-Digit OTP Ownership Gate</span>
+                  <span>Owner-Only OTP Gate</span>
                 </div>
                 <div className="hero-trust-item">
                   <span className="hero-trust-dot" />
-                  <span>SHA-256 Merkle Audit Trail</span>
+                  <span>Merkle-Tree Audit Proof</span>
                 </div>
-              </div>
+              </motion.div>
             </div>
 
-            {/* Right Column: Interactive Live K-Anonymity Hash Partition Sandbox */}
+            {/* Right Column: Interactive Live K-Anonymity Partition Simulator */}
             <motion.aside
               className="glass-vignette-card hero-sandbox-card"
               initial={{ opacity: 0, y: 18 }}
               animate={{ opacity: introActive ? 0 : 1, y: introActive ? 18 : 0 }}
-              transition={{ duration: 0.65, delay: introActive ? 0 : 0.18, ease: 'easeOut' }}
+              transition={{ duration: 0.6, delay: introActive ? 0 : 0.16, ease: [0.16, 1, 0.3, 1] }}
               aria-label="Interactive k-Anonymity Partition Sandbox"
             >
               <div className="sandbox-window-bar">
@@ -475,12 +589,23 @@ export default function LandingPage({ team = DEFAULT_TEAM, contact = DEFAULT_CON
                   <span className="win-dot win-dot-green" />
                 </div>
                 <span className="sandbox-window-title">K-ANONYMITY PARTITION INSPECTOR</span>
-                <span className="sandbox-live-tag">INTERACTIVE</span>
+                <span className="sandbox-live-tag">LIVE SANDBOX</span>
               </div>
 
               <div className="sandbox-body">
+                {/* Live Cryptographic Signal Pipeline */}
+                <div className="sandbox-flow-strip" aria-hidden="true">
+                  <span className="flow-node">CLIENT INPUT</span>
+                  <span className="flow-arrow">→</span>
+                  <span className="flow-node">SHA-256</span>
+                  <span className="flow-arrow">→</span>
+                  <span className="flow-node flow-node-active">{hashPreview.prefix}</span>
+                  <span className="flow-arrow">→</span>
+                  <span className="flow-node">16⁵ BUCKETS</span>
+                </div>
+
                 <label htmlFor="sandbox-identifier-input" className="sandbox-input-label">
-                  Test how BreachShield partitions an identifier before network lookup:
+                  Simulate how BreachShield partitions an identifier before network lookup:
                 </label>
                 <div className="sandbox-input-row">
                   <input
@@ -519,11 +644,29 @@ export default function LandingPage({ team = DEFAULT_TEAM, contact = DEFAULT_CON
                   <div className="sandbox-telemetry-box prefix-highlight">
                     <div className="telemetry-box-header">
                       <span className="telemetry-box-title">TRANSMITTED K-ANON PREFIX (5 HEX)</span>
-                      <span className="telemetry-status-pill status-transmitted">SENT TO ROUTER</span>
+                      <div className="telemetry-header-actions">
+                        <button
+                          type="button"
+                          className="telemetry-copy-btn"
+                          onClick={handleCopyPrefix}
+                          aria-label="Copy 5-hex prefix"
+                        >
+                          {prefixCopied ? 'Copied ✓' : 'Copy'}
+                        </button>
+                        <span className="telemetry-status-pill status-transmitted">SENT TO ROUTER</span>
+                      </div>
                     </div>
-                    <div className="telemetry-prefix-code">{hashPreview.prefix}</div>
+                    <motion.div
+                      key={hashPreview.prefix}
+                      initial={shouldReduceMotion ? false : { opacity: 0.55, y: 3 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.22, ease: 'easeOut' }}
+                      className="telemetry-prefix-code"
+                    >
+                      {hashPreview.prefix}
+                    </motion.div>
                     <div className="telemetry-box-sub">
-                      Matches 1 of 1,048,576 hash partitions (16⁵ buckets)
+                      20-bit bucket selector • 1 of 1,048,576 candidate partitions
                     </div>
                   </div>
 
@@ -534,7 +677,7 @@ export default function LandingPage({ team = DEFAULT_TEAM, contact = DEFAULT_CON
                     </div>
                     <div className="telemetry-suffix-code">{hashPreview.suffix}</div>
                     <div className="telemetry-box-sub">
-                      236-bit remainder evaluated locally after OTP verification
+                      236-bit remainder evaluated locally after OTP ownership verification
                     </div>
                   </div>
                 </div>
@@ -542,33 +685,42 @@ export default function LandingPage({ team = DEFAULT_TEAM, contact = DEFAULT_CON
             </motion.aside>
           </div>
 
-          {/* Enterprise Metrics Telemetry Bar */}
+          {/* Enterprise Telemetry Ribbon */}
           <div className="hero-metrics-ribbon" role="region" aria-label="Platform Telemetry Metrics">
-            <div className="glass-vignette-card hero-metric-tile">
-              <span className="hero-metric-val">16⁵ (1.04M)</span>
-              <span className="hero-metric-lbl">SHA-256 K-Anonymity Buckets</span>
-              <span className="hero-metric-sub">5-hex prefix query partitioning</span>
-            </div>
-            <div className="glass-vignette-card hero-metric-tile">
-              <span className="hero-metric-val">300s TTL</span>
-              <span className="hero-metric-lbl">Time-Bound OTP Gate</span>
-              <span className="hero-metric-sub">5-attempt cap & 30s cooldown</span>
-            </div>
-            <div className="glass-vignette-card hero-metric-tile">
-              <span className="hero-metric-val">96.42%</span>
-              <span className="hero-metric-lbl">XGBoost Macro-F1 Score</span>
-              <span className="hero-metric-sub">4-tier offline risk benchmark</span>
-            </div>
-            <div className="glass-vignette-card hero-metric-tile">
-              <span className="hero-metric-val">SHA-256</span>
-              <span className="hero-metric-lbl">Merkle-Tree Audit Ledger</span>
-              <span className="hero-metric-sub">Tamper-evident state root proof</span>
+            {HERO_METRICS.map((metric, idx) => (
+              <motion.div
+                key={metric.lbl}
+                className="glass-vignette-card hero-metric-tile"
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: introActive ? 0 : 1, y: introActive ? 14 : 0 }}
+                transition={{
+                  duration: 0.45,
+                  delay: introActive ? 0 : 0.22 + idx * 0.05,
+                  ease: [0.16, 1, 0.3, 1]
+                }}
+              >
+                <span className="hero-metric-val">{metric.val}</span>
+                <span className="hero-metric-lbl">{metric.lbl}</span>
+                <span className="hero-metric-sub">{metric.sub}</span>
+              </motion.div>
+            ))}
+          </div>
+
+          {/* Continuous Security Capability Ticker */}
+          <div className="landing-ticker-wrap" aria-hidden="true">
+            <div className="landing-ticker-track">
+              {[...CAPABILITY_TICKER_ITEMS, ...CAPABILITY_TICKER_ITEMS].map((item, idx) => (
+                <span key={`tick-${idx}`} className="landing-ticker-item">
+                  <span className="ticker-bullet" />
+                  <span>{item}</span>
+                </span>
+              ))}
             </div>
           </div>
         </main>
 
         {/* ================================================================
-            SECTION (a): How It Works (Interactive 3-Stage Pipeline)
+            SECTION 01: Interactive Defense Workflow (#how-it-works)
             ================================================================ */}
         <motion.section
           id="how-it-works"
@@ -579,12 +731,32 @@ export default function LandingPage({ team = DEFAULT_TEAM, contact = DEFAULT_CON
           viewport={{ once: true, margin: '-40px' }}
           aria-label="How It Works"
         >
-          <div className="landing-section-header">
-            <div className="section-eyebrow">01 // VERIFICATION PIPELINE</div>
-            <h2 className="landing-section-title">How It Works</h2>
-            <p className="landing-section-subtitle">
-              Verify compromise exposure through a structured three-step workflow. Click any stage below to inspect its underlying security protocol.
-            </p>
+          <div className="landing-section-header-row">
+            <div className="landing-section-header">
+              <div className="section-eyebrow">01 // ZERO-TRUST VERIFICATION PIPELINE</div>
+              <h2 className="landing-section-title">From Query Partitioning to Verified Remediation</h2>
+              <p className="landing-section-subtitle">
+                Three deterministic security gates ensure correlated breach intelligence reaches only the verified identity owner.
+              </p>
+            </div>
+            <button
+              type="button"
+              className={`pipeline-autoplay-btn ${autoCyclePipeline ? 'active' : ''}`}
+              onClick={() => setAutoCyclePipeline((prev) => !prev)}
+            >
+              {autoCyclePipeline ? '● Live Sequence On' : '○ Sequence Paused'}
+            </button>
+          </div>
+
+          {/* Animated Stage Progress Rail */}
+          <div className="pipeline-progress-rail" aria-hidden="true">
+            <div className="pipeline-rail-track">
+              <motion.div
+                className="pipeline-rail-fill"
+                animate={{ scaleX: (activeStepIdx + 1) / PIPELINE_STEPS.length }}
+                transition={{ type: 'spring', stiffness: 280, damping: 28 }}
+              />
+            </div>
           </div>
 
           <div className="steps-grid">
@@ -594,11 +766,11 @@ export default function LandingPage({ team = DEFAULT_TEAM, contact = DEFAULT_CON
                 <div
                   key={step.number}
                   className={`step-card ${isSelected ? 'step-card-active' : ''}`}
-                  onClick={() => setActiveStepIdx(idx)}
+                  onClick={() => handleSelectPipelineStage(idx)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
-                      setActiveStepIdx(idx);
+                      handleSelectPipelineStage(idx);
                     }
                   }}
                   role="button"
@@ -622,28 +794,39 @@ export default function LandingPage({ team = DEFAULT_TEAM, contact = DEFAULT_CON
 
           {/* Interactive Stage Inspector Bar */}
           <div className="glass-vignette-card pipeline-inspector-bar">
-            <div className="inspector-left">
-              <span className="inspector-stage-badge">
-                STAGE {PIPELINE_STEPS[activeStepIdx].number} SPECIFICATION
-              </span>
-              <h4 className="inspector-stage-heading">
-                {PIPELINE_STEPS[activeStepIdx].title} — {PIPELINE_STEPS[activeStepIdx].protocol}
-              </h4>
-              <p className="inspector-stage-copy">
-                {PIPELINE_STEPS[activeStepIdx].detail}
-              </p>
-            </div>
-            <div className="inspector-right">
-              <span className="inspector-code-label">PROTOCOL TELEMETRY TRACE</span>
-              <code className="inspector-code-block">
-                {PIPELINE_STEPS[activeStepIdx].payloadPreview}
-              </code>
-            </div>
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={PIPELINE_STEPS[activeStepIdx].number}
+                className="pipeline-inspector-content"
+                initial={shouldReduceMotion ? false : { opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={shouldReduceMotion ? undefined : { opacity: 0, y: -6 }}
+                transition={{ duration: 0.2, ease: 'easeOut' }}
+              >
+                <div className="inspector-left">
+                  <span className="inspector-stage-badge">
+                    STAGE {PIPELINE_STEPS[activeStepIdx].number} SPECIFICATION
+                  </span>
+                  <h4 className="inspector-stage-heading">
+                    {PIPELINE_STEPS[activeStepIdx].title} — {PIPELINE_STEPS[activeStepIdx].protocol}
+                  </h4>
+                  <p className="inspector-stage-copy">
+                    {PIPELINE_STEPS[activeStepIdx].detail}
+                  </p>
+                </div>
+                <div className="inspector-right">
+                  <span className="inspector-code-label">PROTOCOL TELEMETRY TRACE</span>
+                  <code className="inspector-code-block">
+                    {PIPELINE_STEPS[activeStepIdx].payloadPreview}
+                  </code>
+                </div>
+              </motion.div>
+            </AnimatePresence>
           </div>
         </motion.section>
 
         {/* ================================================================
-            SECTION (b): Sample Result (Interactive Multi-Scenario Console)
+            SECTION 02: Interactive Threat Intelligence Dossier (#sample-result)
             ================================================================ */}
         <motion.section
           id="sample-result"
@@ -655,10 +838,10 @@ export default function LandingPage({ team = DEFAULT_TEAM, contact = DEFAULT_CON
           aria-label="Sample Result"
         >
           <div className="landing-section-header">
-            <div className="section-eyebrow">02 // THREAT TELEMETRY PREVIEW</div>
-            <h2 className="landing-section-title">Sample Result</h2>
+            <div className="section-eyebrow">02 // LIVE EXPOSURE TELEMETRY DOSSIER</div>
+            <h2 className="landing-section-title">Inspect a Verified Breach Intelligence Report</h2>
             <p className="landing-section-subtitle">
-              Preview of what a verified breach report looks like across different exposure profiles.
+              Switch exposure profiles below to preview real-time risk scoring, source attribution, and prioritized remediation steps.
             </p>
           </div>
 
@@ -679,84 +862,152 @@ export default function LandingPage({ team = DEFAULT_TEAM, contact = DEFAULT_CON
           </div>
 
           <div className="glass-vignette-card sample-card-wrapper" role="region" aria-label="Sample Data Card">
-            <div className="sample-badge-bar">
-              <div className="sample-badge-group">
-                <span className="sample-badge">Sample data</span>
-                <span className="sample-target-pill">Target: {currentScenario.targetPreview}</span>
-                <span className="sample-target-pill">Partition: {currentScenario.bucketId}</span>
-              </div>
-              <span className="sample-badge-note">Fictional sample records for preview only</span>
-            </div>
-
-            <div className="sample-metric-row">
-              <div className="sample-metric-left">
-                <span className="sample-metric-label">Assessed Risk Level:</span>
-                <span className="sample-metric-sub">Weighted 5-Factor Heuristic + Entity Correlation</span>
-              </div>
-              <span className={`sample-metric-value ${currentScenario.riskBadgeClass}`}>
-                {currentScenario.riskText}
-              </span>
-            </div>
-
-            <div className="sample-split-columns">
-              {/* Left Column: Compromised Sources */}
-              <div className="sample-col-sources">
-                <h4 className="sample-breaches-label">Example Compromised Sources (Sample):</h4>
-                <div className="sample-breach-list">
-                  {currentScenario.breaches.map((b, bIdx) => (
-                    <div key={`breach-${bIdx}`} className="sample-breach-row">
-                      <div className="sample-breach-row-top">
-                        <span className="sample-breach-title">{b.title}</span>
-                        <span className={`sample-severity-chip sev-${b.severity.toLowerCase()}`}>
-                          {b.severity}
-                        </span>
-                      </div>
-                      <span className="sample-breach-compromised">{b.compromised}</span>
-                    </div>
-                  ))}
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={currentScenario.id}
+                initial={shouldReduceMotion ? false : { opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={shouldReduceMotion ? undefined : { opacity: 0, y: -8 }}
+                transition={{ duration: 0.22, ease: 'easeOut' }}
+              >
+                <div className="sample-badge-bar">
+                  <div className="sample-badge-group">
+                    <span className="sample-badge">Sample data</span>
+                    <span className="sample-target-pill">Target: {currentScenario.targetPreview}</span>
+                    <span className="sample-target-pill">Partition: {currentScenario.bucketId}</span>
+                  </div>
+                  <span className="sample-badge-note">Fictional sample dossier for architecture preview</span>
                 </div>
-              </div>
 
-              {/* Right Column: 5-Factor Risk Attribution Bars */}
-              <div className="sample-col-factors">
-                <h4 className="sample-breaches-label">5-Factor Risk Attribution Breakdown:</h4>
-                <div className="sample-factor-bars">
-                  {currentScenario.factors.map((f, fIdx) => (
-                    <div key={`factor-${fIdx}`} className="sample-factor-item">
-                      <div className="sample-factor-meta">
-                        <span>{f.label}</span>
-                        <span className="sample-factor-pct">{f.pct}%</span>
-                      </div>
-                      <div className="sample-factor-track">
-                        <div
-                          className="sample-factor-fill"
-                          style={{ width: `${f.pct}%` }}
+                <div className="sample-metric-row">
+                  <div className="sample-metric-left">
+                    <span className="sample-metric-label">Assessed Risk Level</span>
+                    <span className="sample-metric-sub">Weighted 5-Factor Heuristic + Cross-Source Entity Correlation</span>
+                  </div>
+
+                  <div className="sample-metric-right">
+                    {/* Animated Radial Score Gauge */}
+                    <div className="sample-score-gauge" aria-hidden="true">
+                      <svg width="56" height="56" viewBox="0 0 56 56">
+                        <circle
+                          cx="28"
+                          cy="28"
+                          r={GAUGE_RADIUS}
+                          fill="none"
+                          stroke="rgba(255,255,255,0.09)"
+                          strokeWidth="4.5"
                         />
-                      </div>
+                        <motion.circle
+                          cx="28"
+                          cy="28"
+                          r={GAUGE_RADIUS}
+                          fill="none"
+                          stroke={currentScenario.riskColor}
+                          strokeWidth="4.5"
+                          strokeLinecap="round"
+                          strokeDasharray={GAUGE_CIRCUMFERENCE}
+                          initial={{ strokeDashoffset: GAUGE_CIRCUMFERENCE }}
+                          animate={{ strokeDashoffset: gaugeOffset }}
+                          transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
+                          transform="rotate(-90 28 28)"
+                        />
+                      </svg>
+                      <span className="sample-gauge-num" style={{ color: currentScenario.riskColor }}>
+                        {String(currentScenario.riskScore).padStart(2, '0')}
+                      </span>
                     </div>
-                  ))}
+
+                    <span className={`sample-metric-value ${currentScenario.riskBadgeClass}`}>
+                      {currentScenario.riskText}
+                    </span>
+                  </div>
                 </div>
 
-                <div className="sample-merkle-strip">
-                  <span className="merkle-strip-label">SHA-256 AUDIT LEAF:</span>
-                  <code className="merkle-strip-hash">{currentScenario.merkleLeaf}</code>
-                </div>
-              </div>
-            </div>
+                <div className="sample-split-columns">
+                  {/* Left Column: Compromised Sources */}
+                  <div className="sample-col-sources">
+                    <h4 className="sample-breaches-label">Correlated Compromised Sources (Sample)</h4>
+                    <div className="sample-breach-list">
+                      {currentScenario.breaches.map((b, bIdx) => (
+                        <div key={`breach-${bIdx}`} className="sample-breach-row">
+                          <div className="sample-breach-row-top">
+                            <span className="sample-breach-title">{b.title}</span>
+                            <span className={`sample-severity-chip sev-${b.severity.toLowerCase()}`}>
+                              {b.severity}
+                            </span>
+                          </div>
+                          <span className="sample-breach-compromised">{b.compromised}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
 
-            <div className="sample-actions-box">
-              <h4 className="sample-actions-title">Recommended Actions:</h4>
-              <ul className="sample-actions-list">
-                {currentScenario.actions.map((actItem, aIdx) => (
-                  <li key={`act-${aIdx}`}>{actItem}</li>
-                ))}
-              </ul>
-            </div>
+                  {/* Right Column: 5-Factor Risk Attribution Bars */}
+                  <div className="sample-col-factors">
+                    <h4 className="sample-breaches-label">5-Factor Risk Attribution Breakdown</h4>
+                    <div className="sample-factor-bars">
+                      {currentScenario.factors.map((f, fIdx) => (
+                        <div key={`factor-${fIdx}`} className="sample-factor-item">
+                          <div className="sample-factor-meta">
+                            <span>{f.label}</span>
+                            <span className="sample-factor-pct">{f.pct}%</span>
+                          </div>
+                          <div className="sample-factor-track">
+                            <motion.div
+                              className="sample-factor-fill"
+                              initial={{ scaleX: 0 }}
+                              animate={{ scaleX: f.pct / 100 }}
+                              transition={{
+                                duration: 0.5,
+                                delay: fIdx * 0.05,
+                                ease: [0.16, 1, 0.3, 1]
+                              }}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="sample-merkle-strip">
+                      <span className="merkle-strip-label">SHA-256 AUDIT LEAF:</span>
+                      <code className="merkle-strip-hash">{currentScenario.merkleLeaf}</code>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Interactive Remediation Playbook */}
+                <div className="sample-actions-box">
+                  <div className="sample-actions-header">
+                    <h4 className="sample-actions-title">Recommended Remediation Playbook</h4>
+                    <span className="sample-actions-hint">Click items to simulate incident triage</span>
+                  </div>
+                  <div className="sample-actions-checklist">
+                    {currentScenario.actions.map((actItem, aIdx) => {
+                      const isChecked = !!checkedActions[`${currentScenario.id}-${aIdx}`];
+                      return (
+                        <button
+                          key={`act-${aIdx}`}
+                          type="button"
+                          onClick={() => toggleSampleAction(currentScenario.id, aIdx)}
+                          className={`sample-action-check-btn ${isChecked ? 'checked' : ''}`}
+                          aria-pressed={isChecked}
+                        >
+                          <span className="action-check-box" aria-hidden="true">
+                            {isChecked ? '✓' : ''}
+                          </span>
+                          <span>{actItem}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </motion.div>
+            </AnimatePresence>
           </div>
         </motion.section>
 
         {/* ================================================================
-            SECTION (c): About (2-Column Executive & System Spec Split)
+            SECTION 03: Platform Architecture Overview (#about)
             NOTE: Strictly avoids banned terms inside #about!
             ================================================================ */}
         <motion.section
@@ -769,29 +1020,29 @@ export default function LandingPage({ team = DEFAULT_TEAM, contact = DEFAULT_CON
           aria-label="About BreachShield"
         >
           <div className="landing-section-header">
-            <div className="section-eyebrow">03 // PLATFORM OVERVIEW</div>
-            <h2 className="landing-section-title">About</h2>
+            <div className="section-eyebrow">03 // DEFENSIVE OSINT ARCHITECTURE</div>
+            <h2 className="landing-section-title">Built for Verifiable Exposure Discovery</h2>
             <p className="landing-section-subtitle">
-              Defensive OSINT architecture engineered for verifiable, owner-authorized breach discovery.
+              Replacing reckless public leak lookups with owner-authorized identity verification and cryptographic restraint.
             </p>
           </div>
 
           <div className="about-split-grid">
             <div className="glass-vignette-card about-card-box">
-              <div className="about-card-tag">EXECUTIVE SUMMARY</div>
+              <div className="about-card-tag">PLATFORM MISSION & DESIGN PRINCIPLES</div>
               <p className="about-text-line">
-                BreachShield: AI Powered OSINT Breach Detection & Dark Web Protection is an academic cybersecurity project developed in the Department of Information Science and Engineering at Acharya Institute of Technology, Bengaluru (Batch 05, 2026).
+                Conventional breach checkers often allow arbitrary third-party reconnaissance or transmit raw search terms over external APIs. BreachShield re-engineers OSINT exposure discovery around strict ownership verification and k-anonymity query partitioning.
               </p>
               <p className="about-text-line">
-                The platform assists users in checking whether an email address or phone number appears in documented data breach records and public leak archives. Using k-anonymity search protocols and multi-factor ownership verification, BreachShield evaluates compromise exposure while minimizing cleartext identifier transmission.
+                Developed in the Department of Information Science and Engineering at Acharya Institute of Technology, Bengaluru (Batch 05, 2026), the platform evaluates whether an email address or phone number appears in documented breach archives while minimizing cleartext identifier exposure.
               </p>
               <p className="about-text-line">
-                Through deterministic cryptographic logging and structured threat correlation, BreachShield provides actionable security guidance and exposure summaries to help individuals safeguard their digital identity.
+                Every verified session correlates multi-source threat indicators into a transparent risk breakdown, sanitizes personal identifiers, and anchors a cryptographic audit trail to preserve accountability.
               </p>
             </div>
 
             <div className="glass-vignette-card about-specs-card">
-              <div className="about-card-tag">ARCHITECTURAL SPECIFICATIONS</div>
+              <div className="about-card-tag">SYSTEM TELEMETRY MATRIX</div>
               <div className="about-spec-list">
                 <div className="about-spec-row">
                   <span className="about-spec-key">Query Partitioning</span>
@@ -823,7 +1074,7 @@ export default function LandingPage({ team = DEFAULT_TEAM, contact = DEFAULT_CON
         </motion.section>
 
         {/* ================================================================
-            SECTION: Project Details (Bento Grid + Interactive Architecture FAQ)
+            SECTION 04: Asymmetric Bento Architecture & Security FAQ (#project-details)
             ================================================================ */}
         <motion.section
           id="project-details"
@@ -835,71 +1086,114 @@ export default function LandingPage({ team = DEFAULT_TEAM, contact = DEFAULT_CON
           aria-label="Project Details"
         >
           <div className="landing-section-header">
-            <div className="section-eyebrow">04 // CORE SECURITY ARCHITECTURE</div>
-            <h2 className="landing-section-title">Project Details</h2>
+            <div className="section-eyebrow">04 // CORE SECURITY STACK</div>
+            <h2 className="landing-section-title">Engineered Across Four Verifiable Layers</h2>
             <p className="landing-section-subtitle">
-              Academic research scope, security architecture, and documented workflows.
+              Modular security architecture combining client-side hashing, OTP access control, ML risk scoring, and Merkle audit proofs.
             </p>
           </div>
 
-          <div className="project-details-grid">
-            <div className="glass-vignette-card project-detail-card">
+          <div className="bento-architecture-grid">
+            {/* Bento Card 1 (Wide Featured): K-Anonymity & Defensive Recon */}
+            <div className="glass-vignette-card bento-card bento-span-2">
               <div className="project-detail-top">
-                <span className="project-module-id">MODULE 01</span>
-                <span className="project-module-pill">OSINT • DEFENSIVE RECON</span>
+                <span className="project-module-id">LAYER 01 // K-ANONYMITY PARTITIONING</span>
+                <span className="project-module-pill">20-BIT PREFIX • 1,048,576 BUCKETS</span>
               </div>
-              <h3 className="project-detail-title">Objective & Domain</h3>
-              <p className="project-detail-desc">
-                Engineered as an academic OSINT cybersecurity project in Information Science and Engineering. Enables users to verify whether an email or phone number is present in known breach databases without exposing cleartext credentials.
-              </p>
-              <div className="project-detail-meta">
-                <span>Target Identifiers: Email & E.164 Phone</span>
-                <span>PII Masking: Enforced</span>
+              <div className="bento-featured-split">
+                <div>
+                  <h3 className="project-detail-title">Privacy & k-Anonymity Query Routing</h3>
+                  <p className="project-detail-desc">
+                    Applies client-side SHA-256 prefix partitioning (k-anonymity) so the server queries partitioned buckets without storing or indexing raw search terms. Only the 5-character hex prefix routes candidate records; the remaining 236 bits never leave browser memory.
+                  </p>
+                  <div className="project-detail-meta">
+                    <span>Target Identifiers: Email & E.164 Phone</span>
+                    <span>PII Masking: Enforced</span>
+                  </div>
+                </div>
+                {/* Visual Vector Diagram: Prefix vs Private Remainder */}
+                <div className="bento-diagram-box" aria-hidden="true">
+                  <div className="diagram-row">
+                    <span className="diagram-chip diagram-chip-cyan">SHA-256[0..4]</span>
+                    <span className="diagram-connector">───►</span>
+                    <span className="diagram-chip">Partition Bucket</span>
+                  </div>
+                  <div className="diagram-row">
+                    <span className="diagram-chip diagram-chip-emerald">SHA-256[5..63]</span>
+                    <span className="diagram-connector">─✕─</span>
+                    <span className="diagram-chip diagram-chip-muted">Local Client Only</span>
+                  </div>
+                </div>
               </div>
             </div>
 
-            <div className="glass-vignette-card project-detail-card">
+            {/* Bento Card 2: Ownership Verification */}
+            <div className="glass-vignette-card bento-card">
               <div className="project-detail-top">
-                <span className="project-module-id">MODULE 02</span>
-                <span className="project-module-pill">OWNERSHIP VERIFICATION</span>
+                <span className="project-module-id">LAYER 02 // ACCESS CONTROL</span>
+                <span className="project-module-pill">OWNERSHIP GATE</span>
               </div>
-              <h3 className="project-detail-title">Verification Workflow</h3>
+              <h3 className="project-detail-title">Time-Bound OTP Verification</h3>
               <p className="project-detail-desc">
-                Enforces time-limited one-time password (OTP) verification before releasing correlated exposure details, preventing unauthorized reconnaissance queries on arbitrary identifiers.
+                Enforces 6-digit one-time password (OTP) verification before releasing correlated exposure details, blocking unauthorized reconnaissance queries on arbitrary targets.
               </p>
-              <div className="project-detail-meta">
-                <span>Token Window: 300 Seconds</span>
-                <span>Rate Guard: 5 Attempts Max</span>
+              <div className="bento-stat-pills">
+                <span className="bento-stat-chip">300s Window</span>
+                <span className="bento-stat-chip">5 Attempts Max</span>
+                <span className="bento-stat-chip">30s Cooldown</span>
               </div>
             </div>
 
-            <div className="glass-vignette-card project-detail-card">
+            {/* Bento Card 3: ML Risk Intelligence */}
+            <div className="glass-vignette-card bento-card">
               <div className="project-detail-top">
-                <span className="project-module-id">MODULE 03</span>
-                <span className="project-module-pill">SHA-256 K-ANONYMITY</span>
+                <span className="project-module-id">LAYER 03 // RISK INTELLIGENCE</span>
+                <span className="project-module-pill">XGBOOST • HEURISTICS</span>
               </div>
-              <h3 className="project-detail-title">Privacy & k-Anonymity</h3>
+              <h3 className="project-detail-title">Multi-Factor Risk Classification</h3>
               <p className="project-detail-desc">
-                Applies client-side SHA-256 prefix partitioning (k-anonymity) so the server queries partitioned buckets without storing or indexing raw search terms.
+                Scores exposure across severity, recency, entity correlation, source reliability, and phishing heuristics—paired with an offline XGBoost 4-class benchmark model (96.42% macro-F1).
               </p>
-              <div className="project-detail-meta">
-                <span>Prefix Width: 20 Bits (5 Hex)</span>
-                <span>Keyspace: 1,048,576 Buckets</span>
+              <div className="bento-tier-bars" aria-hidden="true">
+                <span className="tier-pill tier-low">LOW</span>
+                <span className="tier-pill tier-med">MEDIUM</span>
+                <span className="tier-pill tier-high">HIGH</span>
+                <span className="tier-pill tier-crit">CRITICAL</span>
               </div>
             </div>
 
-            <div className="glass-vignette-card project-detail-card">
+            {/* Bento Card 4 (Wide): Merkle Audit Ledger */}
+            <div className="glass-vignette-card bento-card bento-span-2">
               <div className="project-detail-top">
-                <span className="project-module-id">MODULE 04</span>
-                <span className="project-module-pill">MERKLE LEDGER • XGBOOST</span>
+                <span className="project-module-id">LAYER 04 // TAMPER-EVIDENT AUDIT</span>
+                <span className="project-module-pill">MERKLE-TREE • SOLIDITY</span>
               </div>
-              <h3 className="project-detail-title">Audit Logging & Research ML</h3>
-              <p className="project-detail-desc">
-                Features Merkle-tree cryptographic audit logging with local smart-contract anchoring. A machine-learning risk classification model (XGBoost) was developed and evaluated on benchmark datasets as an offline research artifact.
-              </p>
-              <div className="project-detail-meta">
-                <span>Classifier: XGBoost (96.42% F1)</span>
-                <span>Ledger: Solidity State Root</span>
+              <div className="bento-featured-split">
+                <div>
+                  <h3 className="project-detail-title">Cryptographic Merkle-Tree Audit Ledger</h3>
+                  <p className="project-detail-desc">
+                    Every verified inquiry emits a redacted audit leaf hashed into a binary SHA-256 Merkle tree and anchored to a local Ethereum smart contract (AuditLedger.sol), ensuring historical lookup logs remain verifiable and tamper-evident.
+                  </p>
+                  <div className="project-detail-meta">
+                    <span>Hash Primitive: Binary SHA-256</span>
+                    <span>State Anchor: AuditLedger.sol</span>
+                  </div>
+                </div>
+                <div className="bento-diagram-box" aria-hidden="true">
+                  <div className="merkle-tree-visual">
+                    <div className="merkle-root-node">MERKLE ROOT: 0x8F4C...29A1</div>
+                    <div className="merkle-branch-row">
+                      <span className="merkle-node">H(AB)</span>
+                      <span className="merkle-node">H(CD)</span>
+                    </div>
+                    <div className="merkle-leaf-row">
+                      <span className="merkle-leaf">Leaf A</span>
+                      <span className="merkle-leaf">Leaf B</span>
+                      <span className="merkle-leaf">Leaf C</span>
+                      <span className="merkle-leaf">Leaf D</span>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -922,13 +1216,22 @@ export default function LandingPage({ team = DEFAULT_TEAM, contact = DEFAULT_CON
                       aria-expanded={isOpen}
                     >
                       <span className="faq-q-text">{item.q}</span>
-                      <span className="faq-q-icon">{isOpen ? '−' : '+'}</span>
+                      <span className="faq-q-icon" aria-hidden="true">{isOpen ? '−' : '+'}</span>
                     </button>
-                    {isOpen && (
-                      <div className="faq-answer-body">
-                        <p>{item.a}</p>
-                      </div>
-                    )}
+                    <AnimatePresence initial={false}>
+                      {isOpen && (
+                        <motion.div
+                          key="faq-body"
+                          initial={shouldReduceMotion ? false : { opacity: 0, y: -4 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={shouldReduceMotion ? undefined : { opacity: 0, y: -4 }}
+                          transition={{ duration: 0.2, ease: 'easeOut' }}
+                          className="faq-answer-body"
+                        >
+                          <p>{item.a}</p>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
                   </div>
                 );
               })}
@@ -937,7 +1240,7 @@ export default function LandingPage({ team = DEFAULT_TEAM, contact = DEFAULT_CON
         </motion.section>
 
         {/* ================================================================
-            SECTION (d): Team & Mentorship (Aligned Executive Banner + 4-Col Grid)
+            SECTION 05: Research & Engineering Team (#team)
             ================================================================ */}
         <motion.section
           id="team"
@@ -1030,7 +1333,7 @@ export default function LandingPage({ team = DEFAULT_TEAM, contact = DEFAULT_CON
         </motion.section>
 
         {/* ================================================================
-            SECTION (e): Contact & Institutional Ledger (2-Column Split)
+            SECTION 06: Institutional Registry & Scanner Launchpad (#contact)
             ================================================================ */}
         <motion.section
           id="contact"
@@ -1086,17 +1389,22 @@ export default function LandingPage({ team = DEFAULT_TEAM, contact = DEFAULT_CON
             </div>
 
             <div className="glass-vignette-card contact-cta-panel">
-              <div className="about-card-tag">READY TO VERIFY EXPOSURE?</div>
-              <h3 className="contact-cta-heading">
-                Launch the Owner-Verified OSINT Exposure Scanner
-              </h3>
-              <p className="contact-cta-desc">
-                Initiate a real-time k-anonymity lookup across documented breach datasets. Requires a valid email address or phone number for one-time password ownership verification.
-              </p>
-              <div className="contact-cta-checklist">
-                <div className="cta-check-item">✓ SHA-256 5-Hex Prefix Partitioning</div>
-                <div className="cta-check-item">✓ Time-Limited 6-Digit OTP Verification</div>
-                <div className="cta-check-item">✓ Full PII Redaction & Merkle Audit Trail</div>
+              <div>
+                <div className="contact-status-pill">
+                  <span className="hero-trust-dot" />
+                  <span>VERIFICATION PORTAL OPERATIONAL</span>
+                </div>
+                <h3 className="contact-cta-heading">
+                  Audit Your Digital Footprint in Under 60 Seconds
+                </h3>
+                <p className="contact-cta-desc">
+                  Initiate a real-time k-anonymity lookup across documented breach datasets. Requires a valid email address or phone number for one-time password ownership verification.
+                </p>
+                <div className="contact-cta-checklist">
+                  <div className="cta-check-item">✓ SHA-256 5-Hex Prefix Partitioning</div>
+                  <div className="cta-check-item">✓ Time-Limited 6-Digit OTP Verification</div>
+                  <div className="cta-check-item">✓ Full PII Redaction & Merkle Audit Trail</div>
+                </div>
               </div>
               <Link to="/search" className="landing-cta-btn contact-launch-btn">
                 Open Breach Scanner →

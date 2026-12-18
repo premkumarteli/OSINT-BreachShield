@@ -1,6 +1,6 @@
 /* ==========================================================================
-   BreachShield - Intro Logo Animation Overlay Styles
-   Sequential Fingerprint Construction & Fragmentation Transition
+   BreachShield - Bespoke Vector Cybernetic Intro Animation Styles
+   Sequential Fingerprint Synthesis, Orbital HUD Reticle & Navbar Dock
    ========================================================================== */
 
 .intro-container {
@@ -16,12 +16,13 @@
   pointer-events: none;
 }
 
-/* Layer 1: Seamless Pitch-Black Void Background without decorative grid */
+/* Layer 1: Seamless Obsidian Void Background without decorative grid */
 .intro-overlay-bg {
   position: fixed;
   inset: 0;
   z-index: 1;
-  background-color: #000000;
+  background-color: #020611;
+  background: radial-gradient(circle at 50% 48%, #041527 0%, #020611 55%, #000000 100%);
   pointer-events: auto;
 }
 
@@ -30,26 +31,31 @@
   bottom: 24px;
   right: 28px;
   z-index: 10001;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(34, 211, 238, 0.35);
-  color: #22D3EE;
-  padding: 6px 14px;
+  background: rgba(5, 15, 32, 0.72);
+  border: 1px solid rgba(34, 211, 238, 0.38);
+  color: #22d3ee;
+  padding: 7px 16px;
   font-size: 13px;
   font-family: inherit;
   font-weight: 600;
-  border-radius: 6px;
+  border-radius: 8px;
   cursor: pointer;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  transition: all 0.2s ease;
+  transition: transform 0.18s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
   pointer-events: auto;
 }
 
 .intro-skip-btn:hover {
-  background: rgba(34, 211, 238, 0.15);
-  border-color: #22D3EE;
+  background: rgba(34, 211, 238, 0.16);
+  border-color: #22d3ee;
   color: #ffffff;
-  box-shadow: 0 0 12px rgba(34, 211, 238, 0.4);
+  transform: translateY(-1px);
+}
+
+.intro-skip-btn:focus-visible {
+  outline: 2px solid #00f0ff;
+  outline-offset: 2px;
 }
 
 .intro-brand-layer {
@@ -76,6 +82,41 @@
   will-change: transform;
 }
 
+/* Orbital Precision HUD Reticle */
+.intro-hud-reticle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 210px;
+  height: 210px;
+  margin-top: -105px;
+  margin-left: -105px;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+@keyframes introOrbitCW {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes introOrbitCCW {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+
+.intro-reticle-ring-outer {
+  transform-origin: 110px 110px;
+  animation: introOrbitCW 14s linear infinite;
+}
+
+.intro-reticle-ring-inner {
+  transform-origin: 110px 110px;
+  animation: introOrbitCCW 10s linear infinite;
+}
+
 .intro-logo-glow-wrapper {
   position: relative;
   width: 140px;
@@ -83,7 +124,30 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  filter: drop-shadow(0 0 16px rgba(0, 240, 255, 0.55));
+  filter: drop-shadow(0 0 18px rgba(0, 240, 255, 0.52));
+}
+
+/* Laser Scanner Beam across Fingerprint Synthesis */
+.intro-scan-beam {
+  position: absolute;
+  left: -12px;
+  right: -12px;
+  top: 50%;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(0, 240, 255, 0.45) 20%,
+    #ffffff 50%,
+    rgba(0, 240, 255, 0.45) 80%,
+    transparent 100%
+  );
+  box-shadow: 0 0 14px rgba(0, 240, 255, 0.9), 0 0 28px rgba(0, 240, 255, 0.45);
+  border-radius: 999px;
+  z-index: 4;
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
 }
 
 /* Sequential Vector Fingerprint */
@@ -103,7 +167,7 @@
     stroke-dashoffset: var(--ridge-len, 300);
     opacity: 0;
   }
-  8% {
+  10% {
     opacity: 1;
   }
   100% {
@@ -117,14 +181,14 @@
   stroke-linecap: round;
   stroke-linejoin: round;
   will-change: stroke-dashoffset, opacity;
-  animation: drawRidgeStroke var(--ridge-dur, 0.45s) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: drawRidgeStroke var(--ridge-dur, 0.42s) cubic-bezier(0.22, 1, 0.36, 1) forwards;
   animation-delay: var(--ridge-delay, 0s);
-  filter: drop-shadow(0 0 4px #00F0FF) drop-shadow(0 0 8px rgba(0, 240, 255, 0.8));
+  filter: drop-shadow(0 0 4px #00f0ff) drop-shadow(0 0 8px rgba(0, 240, 255, 0.78));
 }
 
 .intro-fragment-path {
   will-change: transform, opacity;
-  filter: drop-shadow(0 0 4px rgba(0, 240, 255, 0.75));
+  filter: drop-shadow(0 0 5px rgba(0, 240, 255, 0.8));
 }
 
 .intro-logo-clip {
@@ -136,7 +200,7 @@
   align-items: center;
   justify-content: center;
   z-index: 1;
-  will-change: opacity;
+  will-change: opacity, transform;
 }
 
 .intro-logo-img {
@@ -163,7 +227,7 @@
   line-height: 1 !important;
   display: inline-flex;
   align-items: center;
-  filter: drop-shadow(0 0 14px rgba(34, 211, 238, 0.45));
+  filter: drop-shadow(0 0 16px rgba(34, 211, 238, 0.48));
 }
 
 .intro-letter-group {
@@ -189,7 +253,7 @@
   margin-top: -140px;
   margin-left: -140px;
   border-radius: 50%;
-  background: radial-gradient(circle, #0284c7 0%, rgba(2, 132, 199, 0.35) 35%, rgba(2, 132, 199, 0) 70%);
+  background: radial-gradient(circle, rgba(0, 240, 255, 0.45) 0%, rgba(2, 132, 199, 0.28) 38%, rgba(2, 132, 199, 0) 70%);
   pointer-events: none;
   z-index: 0;
   opacity: 0;
@@ -221,67 +285,53 @@
   background: linear-gradient(
     145deg,
     transparent 0%,
-    transparent 32%,
-    rgba(56, 189, 248, 0.5) 42%,
-    #FFFFFF 50%,
-    rgba(56, 189, 248, 0.5) 58%,
-    transparent 68%,
+    transparent 34%,
+    rgba(56, 189, 248, 0.55) 44%,
+    #ffffff 50%,
+    rgba(56, 189, 248, 0.55) 56%,
+    transparent 66%,
     transparent 100%
   );
   pointer-events: none;
   will-change: transform, opacity;
 }
 
-/* ==========================================================================
-   Cinematic Logo Animation Video Layer (Option A: Seamless Fullscreen Void)
-   ========================================================================== */
-.intro-video-wrapper {
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100vh;
-  display: flex;
+/* Telemetry Status Readout */
+.intro-phase-telemetry {
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  z-index: 10;
-  background-color: transparent;
-  pointer-events: none;
-  overflow: visible;
-  transform-origin: center center;
-  will-change: transform, opacity;
+  gap: 8px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: rgba(0, 240, 255, 0.06);
+  border: 1px solid rgba(0, 240, 255, 0.24);
+  font-family: 'Orbitron', monospace;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #67e8f9;
+  will-change: opacity, transform;
 }
 
-.intro-video-element {
-  width: 100vw;
-  height: 100vh;
-  max-width: 100vw;
-  max-height: 100vh;
-  object-fit: contain;
-  background-color: transparent;
-  pointer-events: none;
-  transition: filter 0.4s ease;
+.intro-telemetry-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #00f0ff;
+  box-shadow: 0 0 8px #00f0ff;
+  animation: introDotPulse 1.2s ease-in-out infinite;
 }
 
-/* Seamless blend mode during docking: black void vanishes, glowing logo glides to top-left */
-.intro-video-wrapper.is-docking .intro-video-element {
-  mix-blend-mode: screen;
-  filter: drop-shadow(0 0 24px rgba(0, 240, 255, 0.75)) brightness(1.1);
+@keyframes introDotPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.7); }
 }
 
-.intro-watermark-mask {
-  position: absolute;
-  bottom: 0;
-  right: 0;
-  width: 15vw;
-  height: 15vh;
-  min-width: 140px;
-  min-height: 110px;
-  background-color: #000000;
-  pointer-events: none;
-  z-index: 11;
-  transition: opacity 0.3s ease;
-}
-
-.intro-video-wrapper.is-docking .intro-watermark-mask {
-  opacity: 0;
+@media (prefers-reduced-motion: reduce) {
+  .intro-reticle-ring-outer,
+  .intro-reticle-ring-inner,
+  .intro-telemetry-dot,
+  .intro-ridge-path {
+    animation: none !important;
+  }
 }
