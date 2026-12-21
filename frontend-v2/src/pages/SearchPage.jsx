@@ -103,15 +103,20 @@ export default function SearchPage() {
               placeholder={identifierType === 'phone' ? 'Enter phone number (e.g. 7337771210 or +91 9876543210)' : 'Enter email address (e.g. user@example.com)'}
               value={email}
               onChange={handleInputChange}
-              aria-label="email-input"
+              aria-label={identifierType === 'phone' ? 'Phone number' : 'Email address'}
               aria-invalid={Boolean(validationError)}
               disabled={loading}
               autoFocus
             />
-            <button type="submit" className="btn" disabled={loading || !isFormValid()} aria-label="generate-otp-button">
+            <button type="submit" className="btn" disabled={loading || !isFormValid()}>
               {loading ? 'Sending…' : 'Send code'}
             </button>
           </div>
+
+          <ul className="trust">
+            <li>The code goes to this address, so only its owner can run the search.</li>
+            <li>Results show a masked version of it, not the full address.</li>
+          </ul>
 
           {validationError && <div className="alert" role="alert">{validationError}</div>}
           {apiError && <div className="alert" role="alert">{apiError}</div>}

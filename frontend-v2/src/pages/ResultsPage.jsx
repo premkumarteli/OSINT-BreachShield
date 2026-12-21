@@ -309,19 +309,19 @@ export default function ResultsPage() {
   ] : null;
 
   const TABS = [
-    { id: 'overview', label: 'Breaches', aria: 'overview-view' },
-    { id: 'cards', label: 'Cards', aria: 'cards-view' },
-    { id: 'timeline', label: 'Timeline', aria: 'timeline-view' },
-    { id: 'terminal', label: `Raw data${packets.length > 1 ? ` (${packets.length})` : ''}`, aria: 'terminal-view' }
+    { id: 'overview', label: 'Breaches', aria: 'Breaches view' },
+    { id: 'cards', label: 'Cards', aria: 'Cards view' },
+    { id: 'timeline', label: 'Timeline', aria: 'Timeline view' },
+    { id: 'terminal', label: `Raw data${packets.length > 1 ? ` (${packets.length})` : ''}`, aria: 'Raw data view' }
   ];
 
   if (noResults) {
     return (
       <PageShell wide>
         <div className="empty surface no-breaches-card">
-          <h2>No Breaches Found</h2>
-          <p>No matching records for <strong>{maskedTarget}</strong> in the sources that were checked.</p>
-          <button className="btn" onClick={handleNewSearch} aria-label="new-search">Search again</button>
+          <h2>No match in the sources we check</h2>
+          <p>Nothing matched <strong>{maskedTarget}</strong> in the sources that were checked. That does not prove it has never been in a breach: the catalog is small and only some sources are live.</p>
+          <button className="btn" onClick={handleNewSearch}>Search again</button>
         </div>
       </PageShell>
     );
@@ -361,7 +361,7 @@ export default function ResultsPage() {
                 {t.label}
               </button>
             ))}
-            <button type="button" className="tab out" aria-label="new-search" onClick={handleNewSearch}>Search again</button>
+            <button type="button" className="tab out" onClick={handleNewSearch}>Search again</button>
           </div>
 
           {viewMode === 'overview' && (

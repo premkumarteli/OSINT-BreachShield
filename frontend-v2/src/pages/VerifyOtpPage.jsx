@@ -125,7 +125,7 @@ export default function VerifyOtpPage() {
 
   return (
     <PageShell>
-      <div className="finder" role="region" aria-label="otp-verification-card">
+      <div className="finder" role="region" aria-label="Verify your code">
         <h1 className="h1">Enter your code</h1>
         <p className="sub">We sent a verification code to <strong>{maskedTarget}</strong></p>
         {process.env.NODE_ENV !== 'test' && (
@@ -137,7 +137,7 @@ export default function VerifyOtpPage() {
         <form onSubmit={handleVerify} noValidate style={{ display: 'grid', gap: 20 }}>
           <div>
             <label className="field-label" htmlFor="otp-digit-input">6-digit code</label>
-            <div className="otp-row" onClick={() => hiddenInputRef.current?.focus()} role="group" aria-label="6-digit verification code">
+            <div className="otp-row" onClick={() => hiddenInputRef.current?.focus()} role="group">
               {[0, 1, 2, 3, 4, 5].map((index) => {
                 const char = otp[index] || '';
                 const isActive = otp.length === index || (index === 5 && otp.length === 6);
@@ -157,7 +157,7 @@ export default function VerifyOtpPage() {
                 autoComplete="one-time-code"
                 value={otp}
                 onChange={handleOtpChange}
-                aria-label="otp-input"
+                aria-label="Verification code, 6 digits"
                 aria-busy={loading}
                 disabled={loading}
                 autoFocus
@@ -169,7 +169,7 @@ export default function VerifyOtpPage() {
           {apiError && <div className="alert" role="alert"><span>⚠ {apiError}</span></div>}
 
           <div className="cta-row">
-            <button type="submit" className="btn" disabled={loading || otp.length !== 6} aria-label="verify-otp-button">
+            <button type="submit" className="btn" disabled={loading || otp.length !== 6}>
               {loading ? 'Verifying…' : 'Verify'}
             </button>
             <button
@@ -177,7 +177,6 @@ export default function VerifyOtpPage() {
               className="link-btn"
               disabled={(cooldown > 0 && timeLeft > 0) || resending || loading}
               onClick={handleResend}
-              aria-label="resend-otp-button"
             >
               {resending ? 'Sending...' : cooldown > 0 && timeLeft > 0 ? `Resend in ${cooldown}s` : 'Resend Code'}
             </button>

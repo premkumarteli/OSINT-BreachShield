@@ -5,7 +5,7 @@ import Intro, { shouldPlayIntro } from '../components/Intro';
 
 const STEPS = [
   ['Prove it is yours', 'A one-time code is sent by email, or by SMS through a companion Android gateway.'],
-  ['Search privately', 'Your browser hashes the identifier and sends only the first five characters of the hash.'],
+  ['Search the sources', 'The identifier is checked against the live sources: a local breach catalog and a Telegram channel scraper.'],
   ['Read your report', 'You get the matched breaches, an indicative exposure score and what to do next.'],
 ];
 
@@ -36,16 +36,17 @@ const initials = (name) => name.split(' ').filter(Boolean).slice(0, 2).map((w) =
 
 export default function LandingPage() {
   const [intro, setIntro] = useState(() => shouldPlayIntro());
+  const [leaving, setLeaving] = useState(false);
 
   return (
     <PageShell>
-      {intro && <Intro onDone={() => setIntro(false)} />}
+      {intro && <Intro onDone={() => setIntro(false)} onLeave={() => setLeaving(true)} />}
 
-      <div className={`landing ${intro ? '' : 'ready'}`}>
+      <div className={`landing ${!intro || leaving ? 'ready' : ''}`}>
         <section className="hero" aria-labelledby="landing-title">
           <h1 id="landing-title" className="display reveal">Is your email or phone number in a data breach?</h1>
           <p className="sub reveal">
-            BreachShield checks an identifier against breach records without handing it to the server,
+            BreachShield checks an email address or phone number against breach records,
             then explains what leaked and what to do about it.
           </p>
           <div className="cta-row reveal">

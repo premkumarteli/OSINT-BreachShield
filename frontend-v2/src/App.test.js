@@ -64,7 +64,7 @@ describe('AppRouter Integration & Root Search Route', () => {
     );
     expect(screen.getByRole('heading', { level: 1, name: /check an email or phone number/i })).toBeInTheDocument();
     expect(screen.getByPlaceholderText(/enter email/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /generate-otp-button/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /send code|sending/i })).toBeInTheDocument();
     expect(screen.getByText(/we email a one-time code to confirm it is yours/i)).toBeInTheDocument();
   });
 });
@@ -78,7 +78,7 @@ describe('SearchPage (/search route)', () => {
     );
 
     const input = screen.getByPlaceholderText(/enter email/i);
-    const btn = screen.getByRole('button', { name: /generate-otp-button/i });
+    const btn = screen.getByRole('button', { name: /send code|sending/i });
 
     // Initially disabled
     expect(btn).toBeDisabled();
@@ -104,7 +104,7 @@ describe('SearchPage (/search route)', () => {
     );
 
     const input = screen.getByPlaceholderText(/enter email/i);
-    const btn = screen.getByRole('button', { name: /generate-otp-button/i });
+    const btn = screen.getByRole('button', { name: /send code|sending/i });
 
     fireEvent.change(input, { target: { value: 'test@victim.com' } });
     fireEvent.click(btn);
@@ -127,7 +127,7 @@ describe('SearchPage (/search route)', () => {
     );
 
     const input = screen.getByPlaceholderText(/enter email/i);
-    const btn = screen.getByRole('button', { name: /generate-otp-button/i });
+    const btn = screen.getByRole('button', { name: /send code|sending/i });
 
     fireEvent.change(input, { target: { value: 'test@victim.com' } });
     fireEvent.click(btn);
@@ -205,7 +205,7 @@ describe('VerifyOtpPage (/verify and /verify-otp routes)', () => {
       </MemoryRouter>
     );
 
-    const resendBtn = screen.getByRole('button', { name: /resend-otp-button/i });
+    const resendBtn = screen.getByRole('button', { name: /resend|sending/i });
     expect(resendBtn).toBeDisabled();
     expect(resendBtn.textContent).toMatch(/Resend in \d+s/);
   });
@@ -219,8 +219,8 @@ describe('VerifyOtpPage (/verify and /verify-otp routes)', () => {
       </MemoryRouter>
     );
 
-    const otpInput = screen.getByLabelText('otp-input');
-    const verifyBtn = screen.getByRole('button', { name: /verify-otp-button/i });
+    const otpInput = screen.getByLabelText(/verification code/i);
+    const verifyBtn = screen.getByRole('button', { name: /^verify/i });
 
     // Non-digits ignored
     fireEvent.change(otpInput, { target: { value: 'abc-!@#' } });
@@ -248,8 +248,8 @@ describe('VerifyOtpPage (/verify and /verify-otp routes)', () => {
       </MemoryRouter>
     );
 
-    const otpInput = screen.getByLabelText('otp-input');
-    const verifyBtn = screen.getByRole('button', { name: /verify-otp-button/i });
+    const otpInput = screen.getByLabelText(/verification code/i);
+    const verifyBtn = screen.getByRole('button', { name: /^verify/i });
 
     fireEvent.change(otpInput, { target: { value: '111111' } });
     fireEvent.click(verifyBtn);
@@ -272,7 +272,7 @@ describe('VerifyOtpPage (/verify and /verify-otp routes)', () => {
       </MemoryRouter>
     );
 
-    const resendBtn = screen.getByRole('button', { name: /resend-otp-button/i });
+    const resendBtn = screen.getByRole('button', { name: /resend|sending/i });
     expect(resendBtn).toBeDisabled();
 
     // Fast-forward past 300s expiry inside act
@@ -301,8 +301,8 @@ describe('VerifyOtpPage (/verify and /verify-otp routes)', () => {
       </MemoryRouter>
     );
 
-    const otpInput = screen.getByLabelText('otp-input');
-    const verifyBtn = screen.getByRole('button', { name: /verify-otp-button/i });
+    const otpInput = screen.getByLabelText(/verification code/i);
+    const verifyBtn = screen.getByRole('button', { name: /^verify/i });
 
     fireEvent.change(otpInput, { target: { value: '123456' } });
     fireEvent.click(verifyBtn);
@@ -416,7 +416,7 @@ describe('ResultsPage (/results route)', () => {
     });
 
     // Check View Mode Switcher
-    const timelineBtn = screen.getByRole('button', { name: /timeline-view/i });
+    const timelineBtn = screen.getByRole('button', { name: /timeline view/i });
     expect(timelineBtn).toBeInTheDocument();
 
     fireEvent.click(timelineBtn);
@@ -466,7 +466,7 @@ describe('ResultsPage (/results route)', () => {
     });
 
     // Cards view shows honest details wording on simulated records
-    const cardsBtn = screen.getByRole('button', { name: /cards-view/i });
+    const cardsBtn = screen.getByRole('button', { name: /cards view/i });
     fireEvent.click(cardsBtn);
     await waitFor(() => {
       expect(screen.getByText(/no live feed consulted/i)).toBeInTheDocument();
@@ -537,8 +537,8 @@ describe('Phase 5+6: /scanning, results states, and guards', () => {
       </MemoryRouter>
     );
 
-    const otpInput = screen.getByLabelText('otp-input');
-    const verifyBtn = screen.getByRole('button', { name: /verify-otp-button/i });
+    const otpInput = screen.getByLabelText(/verification code/i);
+    const verifyBtn = screen.getByRole('button', { name: /^verify/i });
     fireEvent.change(otpInput, { target: { value: '123456' } });
     fireEvent.click(verifyBtn);
 
@@ -711,8 +711,8 @@ describe('Phase 5+6: /scanning, results states, and guards', () => {
       </MemoryRouter>
     );
 
-    expect(screen.getByText('No Breaches Found')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /new-search/i })).toBeInTheDocument();
+    expect(screen.getByText('No match in the sources we check')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /search again/i })).toBeInTheDocument();
   });
 
   test('full identifier is absent from results DOM (only masked appears)', () => {
@@ -749,7 +749,7 @@ describe('Phase 5+6: /scanning, results states, and guards', () => {
       </MemoryRouter>
     );
 
-    const searchAgainBtn = screen.getByRole('button', { name: /new-search/i });
+    const searchAgainBtn = screen.getByRole('button', { name: /search again/i });
     fireEvent.click(searchAgainBtn);
 
     expect(sessionStorage.getItem('osint_target_email')).toBeNull();
@@ -828,17 +828,17 @@ describe('Phase 5+6: /scanning, results states, and guards', () => {
       checkNoFullIdentifier();
 
       // 2. Data / Terminal tab
-      const dataBtn = screen.getByRole('button', { name: /terminal-view/i });
+      const dataBtn = screen.getByRole('button', { name: /raw data view/i });
       fireEvent.click(dataBtn);
       checkNoFullIdentifier();
 
       // 3. Overview tab (via compatibility button)
-      const overviewBtn = screen.getByRole('button', { name: /overview-view/i });
+      const overviewBtn = screen.getByRole('button', { name: /breaches view/i });
       fireEvent.click(overviewBtn);
       checkNoFullIdentifier();
 
       // 4. Cards tab (via compatibility button)
-      const cardsBtn = screen.getByRole('button', { name: /cards-view/i });
+      const cardsBtn = screen.getByRole('button', { name: /cards view/i });
       fireEvent.click(cardsBtn);
       checkNoFullIdentifier();
     });
@@ -862,7 +862,7 @@ describe('Phase 5+6: /scanning, results states, and guards', () => {
         </MemoryRouter>
       );
 
-      const dataBtn = screen.getByRole('button', { name: /terminal-view/i });
+      const dataBtn = screen.getByRole('button', { name: /raw data view/i });
       fireEvent.click(dataBtn);
 
       const copyBtn = screen.getByRole('button', { name: /copy/i });
@@ -1097,17 +1097,17 @@ describe('Phase 5+6: /scanning, results states, and guards', () => {
       expect(container.textContent).toContain('phone number');
 
       // 2. Data / Terminal tab
-      const dataBtn = screen.getByRole('button', { name: /terminal-view/i });
+      const dataBtn = screen.getByRole('button', { name: /raw data view/i });
       fireEvent.click(dataBtn);
       verifyNoRawDigitsOrPhoneNumbers();
 
       // 3. Overview tab
-      const overviewBtn = screen.getByRole('button', { name: /overview-view/i });
+      const overviewBtn = screen.getByRole('button', { name: /breaches view/i });
       fireEvent.click(overviewBtn);
       verifyNoRawDigitsOrPhoneNumbers();
 
       // 4. Cards tab
-      const cardsBtn = screen.getByRole('button', { name: /cards-view/i });
+      const cardsBtn = screen.getByRole('button', { name: /cards view/i });
       fireEvent.click(cardsBtn);
       verifyNoRawDigitsOrPhoneNumbers();
     });

@@ -68,7 +68,7 @@ describe('Adversarial Verification: Route Guards and Fallbacks', () => {
 
     expect(screen.getByTestId('search-landing')).toBeInTheDocument();
     expect(screen.queryByTestId('root-home')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('otp-input')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/verification code/i)).not.toBeInTheDocument();
   });
 
   test('Requirement 3: Legacy routes (/login, /signup, /register, /dashboard, etc.) redirect via AppRouter', () => {
@@ -95,7 +95,7 @@ describe('Adversarial Verification: Route Guards and Fallbacks', () => {
     sessionStorage.setItem('bs_intro_seen', '1');
     render(<AppRouter />);
     expect(screen.getByRole('link', { name: /check my exposure/i })).toHaveAttribute('href', '/search');
-    expect(screen.queryByRole('button', { name: /generate-otp-button/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /send code|sending/i })).not.toBeInTheDocument();
   });
 });
 
@@ -108,8 +108,8 @@ describe('Adversarial Verification: 3-Page Flow & Component State Transitions', 
         </MemoryRouter>
       );
 
-      const input = screen.getByLabelText('email-input');
-      const submitBtn = screen.getByRole('button', { name: /generate-otp-button/i });
+      const input = screen.getByLabelText(/email address|phone number/i);
+      const submitBtn = screen.getByRole('button', { name: /send code|sending/i });
 
       expect(submitBtn).toBeDisabled();
 
@@ -142,8 +142,8 @@ describe('Adversarial Verification: 3-Page Flow & Component State Transitions', 
         </MemoryRouter>
       );
 
-      const input = screen.getByLabelText('email-input');
-      const submitBtn = screen.getByRole('button', { name: /generate-otp-button/i });
+      const input = screen.getByLabelText(/email address|phone number/i);
+      const submitBtn = screen.getByRole('button', { name: /send code|sending/i });
 
       fireEvent.change(input, { target: { value: 'rate_limited@target.com' } });
       fireEvent.click(submitBtn);
@@ -168,8 +168,8 @@ describe('Adversarial Verification: 3-Page Flow & Component State Transitions', 
         </MemoryRouter>
       );
 
-      const input = screen.getByLabelText('email-input');
-      const submitBtn = screen.getByRole('button', { name: /generate-otp-button/i });
+      const input = screen.getByLabelText(/email address|phone number/i);
+      const submitBtn = screen.getByRole('button', { name: /send code|sending/i });
 
       fireEvent.change(input, { target: { value: 'alice@security.org' } });
       fireEvent.click(submitBtn);
@@ -194,8 +194,8 @@ describe('Adversarial Verification: 3-Page Flow & Component State Transitions', 
         </MemoryRouter>
       );
 
-      const otpInput = screen.getByLabelText('otp-input');
-      const verifyBtn = screen.getByRole('button', { name: /verify-otp-button/i });
+      const otpInput = screen.getByLabelText(/verification code/i);
+      const verifyBtn = screen.getByRole('button', { name: /^verify/i });
 
       // Attempt letters and symbols
       fireEvent.change(otpInput, { target: { value: 'abc-!@#' } });
@@ -225,8 +225,8 @@ describe('Adversarial Verification: 3-Page Flow & Component State Transitions', 
         </MemoryRouter>
       );
 
-      const otpInput = screen.getByLabelText('otp-input');
-      const verifyBtn = screen.getByRole('button', { name: /verify-otp-button/i });
+      const otpInput = screen.getByLabelText(/verification code/i);
+      const verifyBtn = screen.getByRole('button', { name: /^verify/i });
 
       fireEvent.change(otpInput, { target: { value: '000000' } });
       fireEvent.click(verifyBtn);
@@ -250,7 +250,7 @@ describe('Adversarial Verification: 3-Page Flow & Component State Transitions', 
         </MemoryRouter>
       );
 
-      const resendBtn = screen.getByRole('button', { name: /resend-otp-button/i });
+      const resendBtn = screen.getByRole('button', { name: /resend|sending/i });
       // Initially cooldown is 30s
       expect(resendBtn).toBeDisabled();
       expect(resendBtn.textContent).toMatch(/Resend in \d+s/);
@@ -276,8 +276,8 @@ describe('Adversarial Verification: 3-Page Flow & Component State Transitions', 
         </MemoryRouter>
       );
 
-      const otpInput = screen.getByLabelText('otp-input');
-      const verifyBtn = screen.getByRole('button', { name: /verify-otp-button/i });
+      const otpInput = screen.getByLabelText(/verification code/i);
+      const verifyBtn = screen.getByRole('button', { name: /^verify/i });
 
       fireEvent.change(otpInput, { target: { value: '654321' } });
       fireEvent.click(verifyBtn);
@@ -389,7 +389,7 @@ describe('Adversarial Verification: 3-Page Flow & Component State Transitions', 
       });
 
       // Switch to Timeline View
-      const timelineBtn = screen.getByRole('button', { name: /timeline-view/i });
+      const timelineBtn = screen.getByRole('button', { name: /timeline view/i });
       fireEvent.click(timelineBtn);
 
       expect(screen.getByText(/CHRONOLOGICAL EXPOSURE TIMELINE/i)).toBeInTheDocument();
@@ -399,7 +399,7 @@ describe('Adversarial Verification: 3-Page Flow & Component State Transitions', 
       expect(screen.getByText(/Telco Leak/i)).toBeInTheDocument();
 
       // Switch back to Terminal View
-      const terminalBtn = screen.getByRole('button', { name: /terminal-view/i });
+      const terminalBtn = screen.getByRole('button', { name: /raw data view/i });
       fireEvent.click(terminalBtn);
       expect(screen.queryByText(/CHRONOLOGICAL EXPOSURE TIMELINE/i)).not.toBeInTheDocument();
     });
@@ -426,10 +426,10 @@ describe('Adversarial Verification: 3-Page Flow & Component State Transitions', 
       );
 
       await waitFor(() => {
-        expect(screen.getByRole('button', { name: /new-search/i })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /search again/i })).toBeInTheDocument();
       });
 
-      const newSearchBtn = screen.getByRole('button', { name: /new-search/i });
+      const newSearchBtn = screen.getByRole('button', { name: /search again/i });
       fireEvent.click(newSearchBtn);
 
       expect(sessionStorage.getItem('osint_verified_email')).toBeNull();
