@@ -3,7 +3,6 @@ import { useNavigate, Navigate } from 'react-router-dom';
 import api from '../lib/api';
 import { checkKAnonymity } from '../lib/kAnonymity';
 import PageShell from '../components/PageShell';
-import Lens from '../components/Lens';
 import { maskIdentifier } from '../lib/maskIdentifier';
 import { checkProtectedGuard } from '../lib/authGuards';
 
@@ -173,7 +172,6 @@ export default function ScanningPage() {
 
   return (
     <PageShell>
-      {!error && <Lens mode="orbit" />}
       {error ? (
         <div className="scan" role="status" aria-live="polite">
           <h1 className="h1">{error.type === 'rate_limit' ? 'Rate Limit Exceeded' : 'Scan Failed'}</h1>
